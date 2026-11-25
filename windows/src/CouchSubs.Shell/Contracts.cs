@@ -282,6 +282,8 @@ public sealed record UserSettings
     public int PartialWaitMs { get; init; } = SubtitlePipeline.CleanWaitMs;
     public string SourceLanguage { get; init; } = "en";
     public string TargetLanguage { get; init; } = "tr";
+    /// <summary>Arabic fork: translation register (Street = default Egyptian/MSA mix; Clean = pure cinema MSA).</summary>
+    public ArabicTranslationStyle ArabicStyle { get; init; } = ArabicTranslationStyle.Street;
     public string PlayerCharacter { get; init; } = "auto";
     /// <summary>Eski ayar dosyalarında bulunmaz; varsayılan CPU'dur. GPU yalnız NVIDIA CUDA içindir.</summary>
     public TranslationDevice TranslationDevice { get; init; } = TranslationDevice.Cpu;
@@ -852,11 +854,19 @@ public interface IAppServices
     /// <paramref name="instruction"/>: Ayarlardaki "Ek talimat"; boşsa sistem talimatı değişmez.
     ITextTranslator? MakeAiTranslator(AiProvider provider, string key, string model, ITextTranslator? fallback, Func<string?>? game,
                                       string? instruction = null, bool paidTier = false) => null;
+    /// <summary>Arabic fork: AI translator configured with the chosen Arabic translation style.</summary>
+    ITextTranslator? MakeAiTranslator(AiProvider provider, string key, string model, ITextTranslator? fallback, Func<string?>? game,
+                                      string? instruction, bool paidTier, ArabicTranslationStyle arabicStyle) =>
+        MakeAiTranslator(provider, key, model, fallback, game, instruction, paidTier);
     /// <summary>Yapay zekâ anahtarını örnek bir satırı çevirerek dener.</summary>
     Task<AiTestResult> TestAiKeyAsync(AiProvider provider, string key, string model) => Task.FromResult(new AiTestResult(OnlineKeyState.Unreachable));
     /// <summary>Yerel model (Ollama, LM Studio) çevirmeni; anahtar boş olabilir. Bu derlemede yoksa null.</summary>
     ITextTranslator? MakeLocalAiTranslator(LocalAiServer server, string key, ITextTranslator? fallback, Func<string?>? game,
                                            string? instruction = null) => null;
+    /// <summary>Arabic fork: local AI translator configured with the chosen Arabic translation style.</summary>
+    ITextTranslator? MakeLocalAiTranslator(LocalAiServer server, string key, ITextTranslator? fallback, Func<string?>? game,
+                                           string? instruction, ArabicTranslationStyle arabicStyle) =>
+        MakeLocalAiTranslator(server, key, fallback, game, instruction);
     /// <summary>Yerel model sunucusunu örnek bir satırı çevirerek dener ("Bağlantıyı dene").</summary>
     Task<AiTestResult> TestLocalAiAsync(LocalAiServer server, string key) => Task.FromResult(new AiTestResult(OnlineKeyState.Unreachable));
     /// <summary>Türkçe dublaj modeli; bu derlemede yoksa null.</summary>
@@ -879,6 +889,10 @@ public interface IAppServices
     GamePackLibrary? ArabicPacks => null;
     /// <summary>Arabic fork: the line's Egyptian translation from <see cref="ArabicPacks"/>.</summary>
     PackMatch? FindInArabicPacks(string text) => null;
+    /// <summary>Arabic fork: the clean MSA game packs (%LOCALAPPDATA%\CouchSubs\packs-ar-clean); null in tests.</summary>
+    GamePackLibrary? CleanArabicPacks => null;
+    /// <summary>Arabic fork: the line's clean MSA translation from <see cref="CleanArabicPacks"/>.</summary>
+    PackMatch? FindInCleanArabicPacks(string text) => null;
     /// <summary>Ortak havuz; testlerde null (hiçbir şey gönderilmez).</summary>
     LinePool? Pool => null;
     /// <summary>Kullanım verisi (GA4 Measurement Protocol); derlemede kimlik yoksa ve testlerde null (hiçbir şey gönderilmez).</summary>

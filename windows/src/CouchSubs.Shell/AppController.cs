@@ -52,6 +52,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private string? androidTvChoice;
     private int? devModeHoursLeft;
     private UserSettings settings;
+    /// <summary>Arabic fork: style snapshotted when translation starts (changing the setting takes effect at the next Start translating).</summary>
+    private ArabicTranslationStyle activeArabicStyle;
     private bool isRunning;
     private bool isStarting;
     private SessionState sessionState = SessionState.Disconnected(DisconnectKind.Stopped);
@@ -162,6 +164,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         settings = ScreenTextExtrasMigration.Apply(settings);
         // Uygulama oturum sürerken kapandıysa oyunun profili açık kalmış olabilir: açılışta genel alanlar geri gelir.
         if (settings.ActiveAreaProfile is not null || settings.GeneralAreas is not null) settings = settings.WithGeneralAreas();
+        activeArabicStyle = settings.ArabicStyle;
         services.Translation.SelectCpuThreads(settings.CpuTranslationThreads);
         services.Translation.SelectDevice(settings.TranslationDevice);
         // Listede olmayan model varsayılana döndüyse ayar hemen kaydedilir.
@@ -1905,7 +1908,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             ShowsSubtitleOffTip = false;
             MakePipeline();
             if (settings.Dubbing.Enabled && DubbingInstalled) MakeDubber()?.Prepare();
-            SubtitleLog.Write($"oturum başladı: {settings.SourceLanguage}→{settings.TargetLanguage}, "
+            SubtitleLog.Write($"oturum başladı: {settings.SourceLanguage}→{settings.TargetLanguage}"
+                + (settings.TargetLanguage == "ar" ? $" ({activeArabicStyle})" : "") + ", "
                 + $"motor: {(OnlineTranslationActive ? settings.OnlineEngine.ToString() : "ücretsiz")}, seçilen motor: {settings.Engine}, paketler: {(settings.GamePacks ? "açık" : "kapalı")}, "
                 + $"görüntü: {(demoMode ? "deneme modu" : IsXbox ? "Xbox" : readsWindow ? "Remote Play penceresi" : readsCapture ? "seçilen pencere" : "PS5")}");
 
@@ -2646,6 +2650,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         // Elle seçilen oyunda satırlar yalnız o oyunun paketinde aranır, paketi yoksa hiç aranmaz (#218).
         services.GamePacks?.LimitToGame(gameSense.PackLimit);
         services.ArabicPacks?.LimitToGame(gameSense.PackLimit);
+        services.CleanArabicPacks?.LimitToGame(gameSense.PackLimit);
         var current = gameSense.Current;
         PlayedGame = current?.Name;
         FollowGameAreas();
@@ -2697,15 +2702,17 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Paketler yalnız İngilizce→Türkçede ve ayar açıkken kullanılır.</summary>
     private bool PacksActive => settings.GamePacks && settings.SourceLanguage == "en" && ShownPacks is not null;
 
-    /// <summary>Arabic fork: the packs whose translations are shown (Turkish for "tr", Egyptian for "ar").</summary>
+    /// <summary>Arabic fork: the packs whose translations are shown (Turkish for "tr", Egyptian or clean MSA for "ar").</summary>
     private GamePackLibrary? ShownPacks => settings.TargetLanguage switch
     {
         "tr" => services.GamePacks,
-        "ar" => services.ArabicPacks,
+        "ar" => activeArabicStyle == ArabicTranslationStyle.Clean ? services.CleanArabicPacks : services.ArabicPacks,
         _ => null,
     };
 
-    private PackMatch? FindShown(string text) => settings.TargetLanguage == "ar" ? services.FindInArabicPacks(text) : services.FindInPacks(text);
+    private PackMatch? FindShown(string text) => settings.TargetLanguage == "ar"
+        ? (activeArabicStyle == ArabicTranslationStyle.Clean ? services.FindInCleanArabicPacks(text) : services.FindInArabicPacks(text))
+        : services.FindInPacks(text);
 
     /// <summary>Kullanım verisi dakikada bir, arka planda gönderilir; ağ hatasında sonraki tura kalır.</summary>
     private void StartUsage()
@@ -2942,6 +2949,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         pipeline?.Reset();
         pipeline = null;
+        // Arabic fork: snapshot the selected translation style when starting translation and reload that style's packs.
+        activeArabicStyle = settings.ArabicStyle;
+        if (settings.TargetLanguage == "ar") ShownPacks?.Reload();
         // Ek bölge okuyucusu da yeni dil ve motorla yeniden kurulur.
         ResetRegionWatcher(discard: true);
         // Eski hatta süren okuma beklenmez; yeni hat ilk karesini hemen alır.
@@ -3335,14 +3345,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (engine == TranslationEngine.Local && settings.LocalAiServer is { } server)
         {
             // Yerel modelin anahtarı isteğe bağlıdır; önbellekte sunucu ve model ayrı tutulur.
-            online = services.MakeLocalAiTranslator(server, store.Load<string>(storeKey) ?? "", fallback, game, settings.AiInstruction);
+            online = services.MakeLocalAiTranslator(server, store.Load<string>(storeKey) ?? "", fallback, game, settings.AiInstruction, activeArabicStyle);
         }
         else
         {
             if (store.Load<string>(storeKey) is not { Length: > 0 } key) return local;
             online = engine.Provider() is { } provider
                 ? services.MakeAiTranslator(provider, key, provider.Model(settings.ModelFor(provider)).Id, fallback, game, settings.AiInstruction,
-                    settings.GeminiPaidTier && provider == AiProvider.Gemini)
+                    settings.GeminiPaidTier && provider == AiProvider.Gemini, activeArabicStyle)
                 : services.MakeOnlineTranslator(key, fallback);
         }
         if (online is null) return local;

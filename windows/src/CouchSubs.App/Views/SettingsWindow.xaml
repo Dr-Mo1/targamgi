@@ -139,6 +139,18 @@
                                 </ComboBox>
                             </StackPanel>
                             <TextBlock x:Name="EngineHint" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                            <!-- Arabic fork: translation register (Egyptian street vs clean cinema MSA). -->
+                            <StackPanel x:Name="ArabicStylePanel" Margin="0,12,0,0" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Translation style" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ComboBox x:Name="ArabicStyleChoice" SelectionChanged="OnArabicStyle" MinWidth="240">
+                                        <ComboBoxItem Content="مصري للشوارع" Tag="Street" />
+                                        <ComboBoxItem Content="فصحى نظيفة زي الأفلام" Tag="Clean" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Text="Pure Modern Standard Arabic like cinema subtitles when clean is chosen. Takes effect at the next Start translating." />
+                            </StackPanel>
                             <TextBlock Text="{t:T 'Free translation device'}" Margin="0,12,0,8" />
                             <ComboBox x:Name="TranslationDeviceChoice" SelectionChanged="OnTranslationDevice" Width="240" HorizontalAlignment="Left">
                                 <ComboBoxItem Content="{t:T 'CPU (default)'}" Tag="Cpu" />

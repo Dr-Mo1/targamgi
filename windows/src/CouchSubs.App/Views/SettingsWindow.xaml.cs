@@ -87,6 +87,9 @@ public partial class SettingsWindow : Window
         controller.PropertyChanged += OnControllerChanged;
         Closed += (_, _) => controller.PropertyChanged -= OnControllerChanged;
         Engine.SelectedItem = Engine.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == settings.Engine.ToString());
+        ArabicStylePanel.Visibility = settings.TargetLanguage == "ar" ? Visibility.Visible : Visibility.Collapsed;
+        ArabicStyleChoice.SelectedItem = ArabicStyleChoice.Items.Cast<ComboBoxItem>()
+            .First(item => (string)item.Tag == settings.ArabicStyle.ToString());
         TranslationDeviceChoice.SelectedItem = TranslationDeviceChoice.Items.Cast<ComboBoxItem>()
             .First(item => (string)item.Tag == settings.TranslationDevice.ToString());
         foreach (var count in CpuThreadOptions.Available(Environment.ProcessorCount))
@@ -960,6 +963,12 @@ public partial class SettingsWindow : Window
         ShowCpuThreads();
         if (TranslationDeviceChoice.SelectedItem is ComboBoxItem { Tag: string tag })
             Update(s => s with { TranslationDevice = Enum.Parse<TranslationDevice>(tag) });
+    }
+
+    private void OnArabicStyle(object sender, SelectionChangedEventArgs e)
+    {
+        if (ArabicStyleChoice.SelectedItem is ComboBoxItem { Tag: string tag })
+            Update(s => s with { ArabicStyle = Enum.Parse<ArabicTranslationStyle>(tag) });
     }
 
     private void OnCpuThreads(object sender, SelectionChangedEventArgs e)

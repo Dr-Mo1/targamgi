@@ -34,14 +34,19 @@ public sealed class LiveServices : IAppServices
     // Her model kendi önbelleğini kullanır ("gemini:gemini-3.5-flash-lite"); model değişince eski çeviriler karışmaz.
     // Ek talimat aynı önbellekte kalır; anahtar talimatın etiketiyle ayrılır (bkz. AiTranslator.CacheKey).
     public ITextTranslator? MakeAiTranslator(AiProvider provider, string key, string model, ITextTranslator? fallback, Func<string?>? game,
-                                             string? instruction = null, bool paidTier = false)
+                                             string? instruction = null, bool paidTier = false) =>
+        MakeAiTranslator(provider, key, model, fallback, game, instruction, paidTier, ArabicTranslationStyle.Street);
+
+    public ITextTranslator? MakeAiTranslator(AiProvider provider, string key, string model, ITextTranslator? fallback, Func<string?>? game,
+                                             string? instruction, bool paidTier, ArabicTranslationStyle arabicStyle)
     {
         // Arabic fork: several keys separated by commas or spaces become a chain (AiKeyChain); one key behaves as before.
-        var (log, glossary, fixes) = (new AiContextLog(), Glossary(), Corrections());
+        var (log, assets) = (new AiContextLog(), ArabicStyleAssets.Load(AppPaths.Data, arabicStyle));
         return AiKeyChain.Build(key, provider, provider.Model(model), fallback, (link, next, budget) =>
-            new AiTranslator(provider, link, model, next, cache: TranslationCache.Shared(AppPaths.Translations, provider.EngineId(model), "en", CacheTarget),
+            new AiTranslator(provider, link, model, next, cache: TranslationCache.Shared(AppPaths.Translations, provider.EngineId(model), "en", assets.CacheTarget),
                              budget: paidTier ? null : budget, game: game, instruction: instruction, paidTier: paidTier, target: TargetLanguage,
-                             context: log, reference: PackReference, glossary: glossary, corrections: fixes));
+                             context: log, reference: PackReference, glossary: assets.Glossary, corrections: assets.Corrections,
+                             systemPrompt: assets.SystemPrompt));
     }
 
     public Task<AiTestResult> TestAiKeyAsync(AiProvider provider, string key, string model) =>
@@ -51,9 +56,13 @@ public sealed class LiveServices : IAppServices
     // Arabic fork: comma-separated keys chain here too (Google's OpenAI-compatible endpoint used as the "local" server).
     // Several model names ("a,b") are tried in that order, each with every key: a model's day quota is its own.
     public ITextTranslator? MakeLocalAiTranslator(LocalAiServer server, string key, ITextTranslator? fallback, Func<string?>? game,
-                                                  string? instruction = null)
+                                                  string? instruction = null) =>
+        MakeLocalAiTranslator(server, key, fallback, game, instruction, ArabicTranslationStyle.Street);
+
+    public ITextTranslator? MakeLocalAiTranslator(LocalAiServer server, string key, ITextTranslator? fallback, Func<string?>? game,
+                                                  string? instruction, ArabicTranslationStyle arabicStyle)
     {
-        var (log, glossary, fixes, next) = (new AiContextLog(), Glossary(), Corrections(), fallback);
+        var (log, assets, next) = (new AiContextLog(), ArabicStyleAssets.Load(AppPaths.Data, arabicStyle), fallback);
         foreach (var entry in Enumerable.Reverse(AiKeyChain.Keys(server.Model)))
         {
             // "address|model" is another server, e.g. "http://127.0.0.1:1235/v1|gemma": the laptop's own model as the last
@@ -61,9 +70,10 @@ public sealed class LiveServices : IAppServices
             var (address, name, keys) = entry.Split('|', 2) is [var url, var model] ? (url, model, "") : (server.BaseUrl.ToString(), entry, key);
             if (LocalAiServer.Create(address, name) is not { } each) continue;
             next = AiKeyChain.Build(keys, AiProvider.Local, AiProvider.Local.Model(name), next, (link, after, _) =>
-                new AiTranslator(AiProvider.Local, link, name, after, cache: TranslationCache.Shared(AppPaths.Translations, each.EngineId, "en", CacheTarget),
+                new AiTranslator(AiProvider.Local, link, name, after, cache: TranslationCache.Shared(AppPaths.Translations, each.EngineId, "en", assets.CacheTarget),
                                  server: each, game: game, instruction: instruction, target: TargetLanguage,
-                                 context: log, reference: PackReference, glossary: glossary, corrections: fixes));
+                                 context: log, reference: PackReference, glossary: assets.Glossary, corrections: assets.Corrections,
+                                 systemPrompt: assets.SystemPrompt));
         }
         return next;
     }
@@ -71,23 +81,6 @@ public sealed class LiveServices : IAppServices
     public Task<AiTestResult> TestLocalAiAsync(LocalAiServer server, string key) =>
         AiTranslator.TestAsync(AiProvider.Local, AiKeyChain.First(key), AiKeyChain.First(server.Model),
                                server: LocalAiServer.Create(server.BaseUrl.ToString(), AiKeyChain.First(server.Model)), target: TargetLanguage);
-
-    // Arabic fork: translations made with the meaning-first prompt, glossary and pack reference are cached apart from older ones.
-    private const string CacheTarget = TargetLanguage + "-v3"; // v3: raw swearing prompt (736dce9)
-
-    /// <summary>Arabic fork: DocMo's slang glossary ("english = مصري" per line), read when translation starts.</summary>
-    private static IReadOnlyList<KeyValuePair<string, string>> Glossary()
-    {
-        try { return AiRequest.ParseGlossary(File.ReadAllText(Path.Combine(AppPaths.Data, "glossary-ar.txt"))); }
-        catch (IOException) { return []; }
-    }
-
-    /// <summary>Arabic fork: reviewed line fixes ("english line = السطر المصري"), read when translation starts.</summary>
-    private static IReadOnlyDictionary<string, string> Corrections()
-    {
-        try { return AiRequest.ParseCorrections(File.ReadAllText(Path.Combine(AppPaths.Data, "corrections-ar.txt"))); }
-        catch (IOException) { return new Dictionary<string, string>(); }
-    }
 
     /// <summary>Arabic fork: the Turkish pack line for a subtitle (exact, then OCR-tolerant in the chosen game's pack).</summary>
     private string? PackReference(string text) => FindInPacks(text)?.Text;
@@ -104,8 +97,11 @@ public sealed class LiveServices : IAppServices
     public PackMatch? FindInPacks(string text) => GamePacks is { } packs ? PackLookup.Match(packs, text) : null;
     public PackPartial? FindPartialInPacks(string text) => GamePacks is { } packs ? PackLookup.MatchPartial(packs, text) : null;
     // Arabic fork: Egyptian packs built from reviewed lines (tools/packs/build.py format 2); none ship with the app.
-    public GamePackLibrary? ArabicPacks { get; } = new(() => [], Path.Combine(AppPaths.Data, "packs-ar"));
+    public GamePackLibrary? ArabicPacks { get; } = new(() => [], GamePackLibrary.ArabicDirectory(AppPaths.Data, ArabicTranslationStyle.Street));
     public PackMatch? FindInArabicPacks(string text) => ArabicPacks is { } packs ? PackLookup.Match(packs, text) : null;
+    // Arabic fork: clean MSA packs (%LOCALAPPDATA%\CouchSubs\packs-ar-clean); missing folder means no pack.
+    public GamePackLibrary? CleanArabicPacks { get; } = new(() => [], GamePackLibrary.ArabicDirectory(AppPaths.Data, ArabicTranslationStyle.Clean));
+    public PackMatch? FindInCleanArabicPacks(string text) => CleanArabicPacks is { } packs ? PackLookup.Match(packs, text) : null;
     public LinePool? Pool { get; } = new(Path.Combine(AppPaths.Data, "pool.json"),
         AppVersion.Current(System.Reflection.Assembly.GetEntryAssembly() ?? typeof(LiveServices).Assembly));
     public string? HistoryFile { get; } = Path.Combine(AppPaths.Data, "history.json");

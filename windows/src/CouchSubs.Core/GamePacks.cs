@@ -246,6 +246,10 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
     public static string UserDirectory { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CouchSubs", "packs");
 
+    /// <summary>Arabic fork: packs-ar (street) or packs-ar-clean (clean MSA) under the app data folder.</summary>
+    public static string ArabicDirectory(string dataDirectory, ArabicTranslationStyle style) =>
+        Path.Combine(dataDirectory, style == ArabicTranslationStyle.Clean ? "packs-ar-clean" : "packs-ar");
+
     private readonly object gate = new();
     private bool loaded;
     private Dictionary<ulong, string> entries = [];

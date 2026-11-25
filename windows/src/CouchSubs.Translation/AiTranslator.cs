@@ -152,6 +152,12 @@ public static class AiRequest
         "translate it so that it reads as that continuation. " +
         "Reply with only the translation, no explanations, notes or quotes.";
 
+    /// <summary>Arabic fork: built-in fallback prompt for clean MSA style when arabic-system-prompt-clean.txt is missing.</summary>
+    public const string CleanArabicSystemPromptFallback =
+        "Translate into simple, clean Modern Standard Arabic like professional cinema subtitles; " +
+        "never use swearing, insults, crude or sexual words and never Egyptian colloquial; " +
+        "convey the meaning politely.";
+
     /// <summary>Arabic fork: the target language as named in the prompt ("tr" and anything else stays Turkish).</summary>
     public static string LanguageName(string target) => target == "ar" ? "Arabic" : "Turkish";
 
@@ -170,10 +176,21 @@ public static class AiRequest
     /// Sistem talimatı: kullanıcının ek talimatı varsa sona eklenir (#306; ör. küfrü yumuşatmadan çevir). Boşsa
     /// <see cref="SystemPrompt"/> olduğu gibi gider.
     /// </summary>
-    public static string SystemPromptWith(string? instruction, string target = "tr")
+    public static string SystemPromptWith(string? instruction, string target = "tr", string? systemPrompt = null)
     {
-        var prompt = target == "ar" ? ArabicSystemPrompt : SystemPrompt;
+        var prompt = target == "ar"
+            ? (string.IsNullOrWhiteSpace(systemPrompt) ? ArabicSystemPrompt : systemPrompt.Trim())
+            : SystemPrompt;
         return Instruction(instruction) is { } extra ? prompt + "\n\n" + extra : prompt;
+    }
+
+    /// <summary>Arabic fork: cache tag for a custom Arabic system prompt (null when using the default built-in prompt).</summary>
+    internal static string? PromptTag(string? systemPrompt)
+    {
+        var trimmed = systemPrompt?.Trim();
+        return string.IsNullOrEmpty(trimmed)
+            ? null
+            : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(trimmed)))[..16].ToLowerInvariant();
     }
 
     /// <summary>
@@ -366,11 +383,11 @@ public static class AiRequest
                                            int maxOutputTokens = MaxOutputTokens, bool thinkingOff = true,
                                            IReadOnlyList<string>? names = null, string? instruction = null, string target = "tr",
                                            IReadOnlyList<KeyValuePair<string, string>>? slang = null, string? reference = null,
-                                           string? speaker = null, string? playerCharacter = null)
+                                           string? speaker = null, string? playerCharacter = null, string? systemPrompt = null)
     {
         key = key.Trim();
         var user = UserMessage(sentences, context, game, names, target, slang, reference, speaker, playerCharacter);
-        var system = SystemPromptWith(instruction, target);
+        var system = SystemPromptWith(instruction, target, systemPrompt);
         HttpRequestMessage request;
         JsonObject body;
         switch (provider)
@@ -838,6 +855,10 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     private readonly string? _instructionTag;
     /// <summary>Arabic fork: target language of the prompt ("tr" or "ar").</summary>
     private readonly string _target;
+    /// <summary>Arabic fork: custom system prompt override (e.g. clean MSA); null for the built-in default prompt.</summary>
+    private readonly string? _systemPrompt;
+    /// <summary>Arabic fork: cache tag for <see cref="_systemPrompt"/>; null when using the default built-in prompt.</summary>
+    private readonly string? _promptTag;
     /// <summary>Arabic fork: <see cref="AiRequest.KeyTag"/> of this translator's key, for altyazi.log.</summary>
     private readonly string _keyTag;
     private DateTimeOffset _pausedUntil = DateTimeOffset.MinValue;
@@ -862,10 +883,13 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
                         Func<string?>? game = null, string? instruction = null, bool paidTier = false, string target = "tr",
                         AiContextLog? context = null, Func<string, string?>? reference = null,
                         IReadOnlyList<KeyValuePair<string, string>>? glossary = null,
-                        IReadOnlyDictionary<string, string>? corrections = null)
+                        IReadOnlyDictionary<string, string>? corrections = null,
+                        string? systemPrompt = null)
     {
         _game = game;
         _target = target;
+        _systemPrompt = target == "ar" && !string.IsNullOrWhiteSpace(systemPrompt) ? systemPrompt.Trim() : null;
+        _promptTag = AiRequest.PromptTag(_systemPrompt);
         _log = context ?? new AiContextLog();
         _reference = reference;
         _glossary = glossary;
@@ -905,6 +929,7 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
         var key = string.IsNullOrEmpty(game) ? text : game + "\u001f" + text;
         if (_target == "ar" && PlayerCharacterInference.Normalize(TranslationDialogue.CurrentPlayerCharacter) is { } player)
             key = "player:" + player + "\u001f" + key;
+        if (_promptTag is not null) key = "p:" + _promptTag + "\u001f" + key;
         return _instructionTag is null ? key : "i:" + _instructionTag + "\u001f" + key;
     }
 
@@ -1088,7 +1113,7 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
                 var sentences = chunk.Select(i => texts[i]).ToList();
                 var translated = await PerformAsync(thinkingOff => AiRequest.Build(Provider, _key, Model, sentences, [], game, Server,
                     maxOutputTokens: AiRequest.ScreenOutputTokens, thinkingOff: thinkingOff, instruction: _instruction, target: _target,
-                    slang: AiRequest.SlangIn(_glossary, sentences)), _screenHttp, sentences.Count, cancellationToken).ConfigureAwait(false);
+                    slang: AiRequest.SlangIn(_glossary, sentences), systemPrompt: _systemPrompt), _screenHttp, sentences.Count, cancellationToken).ConfigureAwait(false);
                 Report(null);
                 for (var i = 0; i < chunk.Count; i++)
                 {
@@ -1221,7 +1246,8 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
                                                        instruction: _instruction, target: _target,
                                                        slang: AiRequest.SlangIn(_glossary, sentences), reference: reference,
                                                        speaker: _target == "ar" ? TranslationDialogue.CurrentSpeaker : null,
-                                                       playerCharacter: _target == "ar" ? TranslationDialogue.CurrentPlayerCharacter : null),
+                                                       playerCharacter: _target == "ar" ? TranslationDialogue.CurrentPlayerCharacter : null,
+                                                       systemPrompt: _systemPrompt),
                      _http, sentences.Count, cancellationToken);
 
     /// <summary>Düşünmeyi kapatan alanları reddeden Ollama sunucuları; uygulama açık kaldıkça hatırlanır.</summary>
