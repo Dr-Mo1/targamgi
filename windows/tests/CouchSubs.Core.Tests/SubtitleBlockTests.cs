@@ -44,6 +44,35 @@ public class SubtitleBlockTests
         Assert.Equal("Mac and John... they were both shot.\nWe need to move.", reading.SubtitleBlock(Area).Text);
     }
 
+    /// W2 (GTA 6 spor salonu kartı): "Strength" etiketi ve altında yazılmakta olan yarım satır ("You need") tek altyazı
+    /// olarak okunuyordu; ≤3 sözcüklü alt satır "devam" sayıldığı için yazı boyu hiç karşılaştırılmıyordu. Etiket başka
+    /// boydaysa ayrı bloktur, altyazı yalnız alttaki yazıdır.
+    [Theory]
+    [InlineData("Strength", "You need")]
+    [InlineData("Workout", "Time to re")]
+    [InlineData("Cardio Wo", "Workout v")]
+    public void LabelOfAnotherSizeIsNotJoinedToTheHalfLineBelow(string label, string typed)
+    {
+        var reading = new Reading([Line(label, 0.42, 0.45, 0.58, height: 0.18), Line(typed, 0.43, 0.65, 0.57, height: 0.10)]);
+        Assert.Equal(typed, reading.SubtitleBlock(Area).Text);
+    }
+
+    /// Aynı boydaki iki satır eskisi gibi birleşir (bu kural yalnız boyu belirgin farklı etiketi ayırır).
+    [Fact]
+    public void ShortLinesOfTheSameSizeStayTogether()
+    {
+        var reading = new Reading([Line("Strength", 0.42, 0.6, 0.58, height: 0.1), Line("You need", 0.43, 0.7, 0.57, height: 0.1)]);
+        Assert.Equal("Strength\nYou need", reading.SubtitleBlock(Area).Text);
+    }
+
+    /// Büyük harfle başlamayan alt satır etiketin altındaki yazı değil, cümlenin devamıdır: boy farkı yine ayırmaz (#715).
+    [Fact]
+    public void LowercaseTailOfAShortLineStaysJoinedEvenWhenSmaller()
+    {
+        var reading = new Reading([Line("Come on", 0.42, 0.6, 0.58, height: 0.1), Line("now.", 0.46, 0.7, 0.54, height: 0.07)]);
+        Assert.Equal("Come on\nnow.", reading.SubtitleBlock(Area).Text);
+    }
+
     [Fact]
     public void LeftAlignedSentenceIsStillRead()
     {

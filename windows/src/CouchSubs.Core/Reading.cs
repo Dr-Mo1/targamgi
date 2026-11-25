@@ -255,7 +255,9 @@ public sealed class Reading
         var continuing = Continues(block[^1].Text, text);
         var wide = continuing && WordCount(block[^1].Text) >= ContinuationMinWords;
         if (box.Top - last.Bottom > height * (wide ? ContinuationGap : LineGap) || box.Top < last.Top) return false;
-        var comparable = WordCount(text) >= 3 && WordCount(block[^1].Text) >= 3 && !continuing;
+        // Kısa bir etiket ("Strength", "Cardio Wo") altındaki satırla aynı altyazı değildir; ama ≤3 sözcüklü alt satır
+        // "devam" sayıldığı için yazı boyu hiç karşılaştırılmıyor, oyun arayüzündeki etiket yarım yazılmış metne yapışıyordu.
+        var comparable = IsHeading(block[^1].Text, text) || (WordCount(text) >= 3 && WordCount(block[^1].Text) >= 3 && !continuing);
         if (comparable && Math.Max(own, previous) > 1.25 * Math.Min(own, previous)) return false;
         var overlap = Math.Min(box.Right, last.Right) - Math.Max(box.Left, last.Left);
         var narrower = Math.Min(box.Right - box.Left, last.Right - last.Left);
@@ -276,6 +278,21 @@ public sealed class Reading
         var first = below.FirstOrDefault(char.IsLetter);
         return (first != default && char.IsLower(first)) || top.EndsWith(',') || top.EndsWith('-') || top.EndsWith('—')
                || WordCount(below) <= 3;
+    }
+
+    /// <summary>
+    /// <paramref name="upper"/> kısa (en çok iki sözcük), bitmemiş (nokta, virgül, tire yok) bir etiket ve
+    /// <paramref name="next"/> büyük harfle başlıyor: alttaki sarılmış bir devam değil, etiketin altındaki yazıdır. Konuşan
+    /// adlı alt satır ("Lucia: …") sayılmaz. Etiket küçük harf içerir ("Strength"): tümü büyük harfli kısa başlık
+    /// (kitap kapağı, menü) başka kurallara bırakılır; Mac ve Android ile aynı gerçek kare setini (FrameReplayTests) bozmaz.
+    /// </summary>
+    private static bool IsHeading(string upper, string next)
+    {
+        var top = upper.Trim();
+        var below = next.Trim();
+        if (top.Length == 0 || below.Length == 0 || WordCount(top) >= ContinuationMinWords || !top.Any(char.IsLower)) return false;
+        if (SubtitleStabilizer.EndsSentence(top) || top.EndsWith(',') || top.EndsWith('-') || top.EndsWith('—')) return false;
+        return SpeakerPrefix.Parse(below) is null && below.FirstOrDefault(char.IsLetter) is var first && first != default && char.IsUpper(first);
     }
 
     /// <summary>Alt alta kısa ve noktalamasız satırlar ("MAP", "HELP", "SOCIAL CLUB") menüdür, konuşma değil.</summary>
