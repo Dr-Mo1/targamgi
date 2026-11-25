@@ -167,6 +167,47 @@ public class PackPipelineTests
         Assert.Equal(["Hold the gate!"], translator.Requested);
     }
 
+    /// <summary>
+    /// W2: bekletilen yarım satır ("Time to re") yazılmaya devam ederse yarım hiç çevrilmez; uzamışı onun yerine bekler ve
+    /// bir kez çevrilir.
+    /// </summary>
+    [Fact]
+    public async Task HeldFragmentIsReplacedByTheLongerReadingAndNeverTranslated()
+    {
+        var sender = new FakeSender();
+        var translator = new FakeTranslator();
+        long clock = 0;
+        string[] frames = ["Time to rec", "Time to rec", "Time to recover.",
+            "Time to recover.", "Time to recover.", "Time to recover.",
+            "Time to recover."];
+        var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, sender, clock: () => clock)
+            { HoldWithoutPacks = true, ReadingScore = text => text.Length, LooksMisread = _ => false };
+        var log = new List<string>();
+        pipeline.Log = log.Add;
+        await RunTimed(pipeline, frames.Length, () => clock += 100);
+        Assert.Equal(["Time to recover."], translator.Requested);
+        Assert.Equal(["TR: Time to recover."], sender.Sent);
+        Assert.Contains(log, line => line.Contains("uzadı"));
+    }
+
+    /// <summary>
+    /// W2: yarım satırın çevirisi gösterilmişse ("Time to re" yazılırken durakladı) uzamışı bekletilmeden çevrilir ve TV'ye
+    /// "yerine koy" denir; temiz ama bitmemiş satırın her zamanki kısa beklemesi uzamışta yoktur.
+    /// </summary>
+    [Fact]
+    public async Task GrownLineIsNotHeldAfterItsFragmentWasShown()
+    {
+        var sender = new FakeSender();
+        var translator = new FakeTranslator();
+        long clock = 0;
+        var frames = Enumerable.Repeat("Time to rec", 6).Concat(Enumerable.Repeat("Time to recover", 2)).ToArray();
+        var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, sender, clock: () => clock)
+            { HoldWithoutPacks = true, ReadingScore = text => text.Length, LooksMisread = _ => false };
+        await RunTimed(pipeline, frames.Length, () => clock += 100);
+        Assert.Equal(["Time to rec", "Time to recover"], translator.Requested);
+        Assert.Equal([false, true], sender.Replaces);
+    }
+
     /// <summary>Çevrilen satırın daha kötü yeniden okuması (renkli sözcüğü kaçan görev yazısı) yeniden çevrilmez.</summary>
     [Fact]
     public async Task WorseRereadOfATranslatedLineIsNotTranslatedAgain()

@@ -39,6 +39,30 @@ public sealed class SubtitleHistoryTests : IDisposable
         Assert.Equal(Ten.AddSeconds(1), entry.Date);
     }
 
+    /// W2: oyun yazıyı harf harf yazıyor; yarım satırın kaydı tamamı gelince onunla değişir, ayrı satır olarak kalmaz
+    /// (geçmiş dosyasını okuyan canlı izleyici ve sözlük yarım satırı görmez).
+    [Fact]
+    public void LineTypedFurtherReplacesItsFragmentEntry()
+    {
+        var history = new SubtitleHistory();
+        history.Add("Hey, Jason.", "أهلاً يا جيسون.", LineOrigin.Engine, Ten);
+        history.Add("Strength\nYou need to take a day of re", "القوة", LineOrigin.Engine, Ten.AddSeconds(5));
+        history.Add("Strength\nYou need to take a day of recovery.", "القوة\nتحتاج إلى يوم للراحة.", LineOrigin.Engine, Ten.AddSeconds(8));
+        Assert.Equal(["القوة\nتحتاج إلى يوم للراحة.", "أهلاً يا جيسون."], history.Entries.Select(e => e.Translation));
+        Assert.Equal([1, 0], history.Entries.Select(e => e.Id));
+        Assert.Equal(Ten.AddSeconds(8), history.Entries[0].Date);
+    }
+
+    /// Uzun süre sonra gelen, aynı sözlerle başlayan satır başka bir satırdır; eski kayıt ezilmez.
+    [Fact]
+    public void LongAfterwardsALineStartingTheSameWayIsANewEntry()
+    {
+        var history = new SubtitleHistory();
+        history.Add("Time to go", "حان وقت الذهاب", LineOrigin.Engine, Ten);
+        history.Add("Time to go home now.", "حان وقت العودة إلى المنزل الآن.", LineOrigin.Engine, Ten + SubtitleHistory.GrowthWindow + TimeSpan.FromSeconds(1));
+        Assert.Equal(2, history.Entries.Count);
+    }
+
     [Fact]
     public void EmptyTranslationIsIgnored()
     {

@@ -483,6 +483,67 @@ public class SubtitlePipelineTests
         Assert.Equal([false, true, false], sender.Replaces);
     }
 
+    /// <summary>W2: harf harf yazılan satırın okumaları (sondaki boşluk okunmaz, aynı metin iki kez gelmez).</summary>
+    private static IEnumerable<string> Typing(string full, int from)
+    {
+        var previous = "";
+        for (var n = from; n <= full.Length; n++)
+            if (full[..n].TrimEnd() is var reading && reading != previous) yield return previous = reading;
+    }
+
+    private const string Typed = "Strength\nYou need rest";
+
+    /// W2: oyun yazıyı harf harf yazıyor. Yarım satır ("Strength / You need to take a day of re") hiç çevrilmez, TV'ye
+    /// gitmez, geçmişe (PairShown) yazılmaz; yazı durunca yalnız tamamı bir kez çevrilir.
+    [Fact]
+    public async Task LineTypedLetterByLetterIsTranslatedOnlyWhole()
+    {
+        var sender = new FakeSender();
+        var clock = new TestClock();
+        var translator = new FakeTranslator();
+        var pipeline = new SubtitlePipeline(new FakeReader([.. Typing(Typed, 12), Typed, Typed]), translator, sender, clock: clock.Read);
+        var shown = new List<string>();
+        pipeline.PairShown += (source, _) => shown.Add(source);
+        await Run(pipeline, Typing(Typed, 12).Count() + 2, clock: clock);
+        Assert.Equal([Typed], translator.Requested);
+        Assert.Equal(["TR: " + Typed], sender.Sent);
+        Assert.Equal([false], sender.Replaces);
+        Assert.Equal([Typed], shown);
+    }
+
+    /// W2: oyun yazarken durakladı, yarım satır çevrilip gösterildi. Yazı sürünce tamamı çevrilir ve TV yarımın yerine koyar
+    /// (üst üste yığmaz); geçmişe de yarımın kaydı tamamıyla değişmek üzere "aynı satır" olarak gider (bkz. SubtitleHistoryTests).
+    [Fact]
+    public async Task FragmentThatWasShownIsReplacedWhenTheLineGrows()
+    {
+        var sender = new FakeSender();
+        var clock = new TestClock();
+        var translator = new FakeTranslator();
+        const string fragment = "Strength\nYou need re";
+        var frames = new[] { fragment, fragment }.Concat(Typing(Typed, fragment.Length + 1)).Append(Typed).ToArray();
+        var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, sender, clock: clock.Read);
+        await Run(pipeline, frames.Length, clock: clock);
+        Assert.Equal([fragment, Typed], translator.Requested);
+        Assert.Equal(["TR: " + fragment, "TR: " + Typed], sender.Sent);
+        Assert.Equal([false, true], sender.Replaces);
+    }
+
+    /// W2: yarımın çevirisi sürerken yazı sürerse yarımın çevirisi bırakılır; yalnız tamamı gösterilir.
+    [Fact]
+    public async Task FragmentTranslationInFlightIsDroppedWhenTheLineGrows()
+    {
+        var sender = new FakeSender();
+        var clock = new TestClock();
+        var translator = new GatedTranslator();
+        const string fragment = "Strength\nYou need re";
+        var frames = new[] { fragment, fragment }.Concat(Typing(Typed, fragment.Length + 1)).Append(Typed).ToArray();
+        var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, sender, clock: clock.Read);
+        await Run(pipeline, frames.Length, waitEach: false, clock: clock);
+        await translator.Release(Typed);
+        await pipeline.WaitForTranslationsAsync();
+        Assert.Equal(["TR: " + Typed], sender.Sent);
+    }
+
     /// Yeni satır gelmiş, eskisinin çevirisi bir saniyeden geç gelmişse gösterilmez; yeni satırınki gösterilir.
     [Fact]
     public async Task LateTranslationOfReplacedLineIsDropped()

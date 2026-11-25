@@ -461,6 +461,21 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                         held = null;
                         Write($"bekleyen atıldı: {SubtitleLog.Excerpt(waiting.Source)} yerine paketteki satır geldi");
                     }
+                    else if (TextMatch.IsGrowth(source, waiting.Source))
+                    {
+                        // Bekleyen yarım satır yazılmaya devam etti: yarım hiç çevrilmez, uzamışı onun yerine ve onun
+                        // bekleme süresiyle bekler (süre yeniden başlamaz). Eski satırlar eklenmez: yarım satırın kendisi
+                        // uzamışın içinde zaten vardır.
+                        held = (source, box ?? waiting.Box, waiting.Since, wait, ReadingScore(source), waiting.Read);
+                        action = StabilizerAction.None;
+                        LineLeft();
+                        Write($"bekleyen yarım satır uzadı: {SubtitleLog.Excerpt(waiting.Source)} → {SubtitleLog.Excerpt(source)}");
+                        if (now() - waiting.Since >= wait)
+                        {
+                            held = null;
+                            after = Enqueue(source, box ?? waiting.Box, waiting.Read);
+                        }
+                    }
                     else if (TextMatch.AddsMeaning(source, waiting.Source)
                         && TextMatch.IsSimilar(TextMatch.Normalize(source), TextMatch.Normalize(waiting.Source)))
                     {
@@ -609,7 +624,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // Bölge gerçekten temizlendiyse aynı kısa metin yeni bir replik olabilir.
         // Az önce çevrilen satırın daha iyi olmayan yeniden okuması yeni satır değildir (TV'de üst üste binmesin).
         // Tam cümle gibi görünen gürültülü okuma da ("Yeah? Dihnnr.") buna dahildir; bu yüzden beklemeden önce bakılır.
-        if (lastSent is { } last && (!packed || (last.At > lastClearAt && IsPackedFragment(source, last.Source)))
+        // Uzamış okuma (daktilo efekti) yeniden okuma değildir: yerine koymak için çevrilir (aşağıda beklemeden).
+        var grows = lastSent is { } recent && TextMatch.IsGrowth(source, recent.Source);
+        if (lastSent is { } last && !grows && (!packed || (last.At > lastClearAt && IsPackedFragment(source, last.Source)))
             && now() - last.At < RereadWithinMs && AllLinesCovered(source, last.Source) && ReadingScore(source) <= last.Score)
         {
             lastSent = last with { At = now() };
@@ -618,7 +635,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         }
         LineLeft();
         if (packed) return Enqueue(source, box);
-        var wait = WaitFor(source);
+        // Önceki yarım satırın uzamışı beklemez: yarımın çevirisi ekrandadır, tamamı hemen onun yerine geçer.
+        var wait = grows ? 0 : WaitFor(source);
         if (wait <= 0) return Enqueue(source, box);
         held = (source, box, now(), wait, ReadingScore(source), currentRead);
         Write($"bekletiliyor (en çok {wait} ms): {SubtitleLog.Excerpt(source)}");

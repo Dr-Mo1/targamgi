@@ -70,8 +70,10 @@ public static class TextMatch
         if (AddsMeaning(reread, flat)) return false;
         var x = CleanWords(reread);
         var y = CleanWords(flat);
-        // Uzayan metin (daktilo efekti ya da aynı sözlerle başlayan yeni satır) karakterce benzese de yenidir.
+        // Uzayan metin (daktilo efekti ya da aynı sözlerle başlayan yeni satır) karakterce benzese de yenidir. Harf harf
+        // yazılan uzun satırda tek harf benzerliği 0,85'in altına indirmez; "Time to re" → "Time to rec" yine yenidir.
         if (y.Count > 0 && x.Count > y.Count && (StartsWith(x, y) || EndsWith(x, y))) return false;
+        if (IsTypedGrowth(reread, flat)) return false;
         if (IsSimilar(reread, flat)) return true;
         // Baştan ya da sondan kesilmiş okuma: altyazının yalnız tam satırları okunduysa aynıdır, yoksa başka bir cümledir.
         if (x.Count > 0 && x.Count < y.Count && (StartsWith(y, x) || EndsWith(y, x)))
@@ -226,13 +228,36 @@ public static class TextMatch
         return 1 - (double)previous[y.Count] / Math.Max(x.Count, y.Count);
     }
 
-    /// <summary><paramref name="newText"/>, <paramref name="oldText"/>'in sonuna sözcük eklenmiş hali mi (daktilo efekti; satırın başı okunmamışsa başına eklenmiş hali).</summary>
+    /// <summary>
+    /// <paramref name="newText"/>, <paramref name="oldText"/>'in sonuna sözcük (ya da harf) eklenmiş hali mi (daktilo efekti;
+    /// satırın başı okunmamışsa başına eklenmiş hali). Yazı harf harf yazılırken ("Time to re" → "Time to recover.") yarım
+    /// sözcük de büyümedir: bkz. <see cref="IsTypedGrowth"/>.
+    /// </summary>
     public static bool IsGrowth(string newText, string oldText)
     {
         var x = Normalize(newText).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         var y = Normalize(oldText).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (y.Count == 0 || x.Count <= y.Count) return false;
-        return StartsWith(x, y) || (y.Count >= 2 && EndsWith(x, y));
+        if (y.Count > 0 && x.Count > y.Count && (StartsWith(x, y) || (y.Count >= 2 && EndsWith(x, y)))) return true;
+        return IsTypedGrowth(newText, oldText);
+    }
+
+    /// <summary>Eski metin en az bu kadar harf olmalı; daha kısası ("go" / "gone") büyüme sayılmaz.</summary>
+    internal const int TypedGrowthMinimum = 3;
+
+    /// <summary>
+    /// Oyun yazıyı harf harf yazıyor ve okuma yarım sözcükte kalmış mı: sadeleştirilmiş (<see cref="Normalize"/>) eski
+    /// metin, yeni metnin harfi harfine başı. Yarım sözcük yeni bir sözcük değil, aynı sözcüğün devamıdır
+    /// ("time to re" → "time to recover"). <paramref name="ignoreLoneLetter"/>: yeni sözcük olarak eklenen tek harf
+    /// ("buddy" → "buddy i") yazı tanıma çöpüdür, büyüme sayılmaz; satır yazılırken ise (kararlılık denetimi, false) her
+    /// yeni harf yazının sürdüğünü gösterir.
+    /// </summary>
+    public static bool IsTypedGrowth(string newText, string oldText, bool ignoreLoneLetter = true)
+    {
+        var added = Normalize(newText);
+        var old = Normalize(oldText);
+        if (old.Length < TypedGrowthMinimum || added.Length <= old.Length || !added.StartsWith(old, StringComparison.Ordinal)) return false;
+        var tail = added[old.Length..];
+        return !ignoreLoneLetter || tail[0] != ' ' || tail.Trim().Length >= 2;
     }
 
     private static bool StartsWith(List<string> words, List<string> part) => words.Take(part.Count).SequenceEqual(part);

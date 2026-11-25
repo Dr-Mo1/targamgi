@@ -64,6 +64,61 @@ public class SubtitleStabilizerTests
         Assert.Equal(StabilizerAction.Translate("We do not have time for this."), s.Feed("We do not have time for this."));
     }
 
+    private const string Typed = "Strength\nYou need to take a day of recovery";
+
+    /// <summary>Yazının harf harf büyüyen okumaları: sondaki boşluk okunmaz, aynı metin iki kez gelmez.</summary>
+    private static IEnumerable<string> Typing(string full, int from)
+    {
+        var previous = "";
+        for (var n = from; n <= full.Length; n++)
+            if (full[..n].TrimEnd() is var reading && reading != previous) yield return previous = reading;
+    }
+
+    /// W2: oyun yazıyı harf harf yazıyor. Uzun satırda tek harf benzerliği 0,85'in altına indirmediği için her iki kare
+    /// "kararlı" sayılıp yarım satır ("Strength / You n") çevriliyordu. Büyüyen satır gönderilmez; yazı durunca tamamı gider.
+    [Fact]
+    public void LineStillBeingTypedIsNotSentUntilTypingStops()
+    {
+        var s = new SubtitleStabilizer();
+        foreach (var reading in Typing(Typed, 12)) Assert.Equal(StabilizerAction.None, s.Feed(reading));
+        Assert.Equal(StabilizerAction.Translate(Typed), s.Feed(Typed));
+        Assert.Equal(StabilizerAction.None, s.Feed(Typed));
+    }
+
+    /// Yarım satır gönderildikten sonra yazı sürerse (oyun durakladı) satır yeni kayıttır: tamamı çevrilir, yarım gönderilmiş
+    /// sayılıp yutulmaz. Ara kareler bir şey göndermez (her harfte yeniden çevrilmez).
+    [Fact]
+    public void LineTypedFurtherAfterBeingSentIsTranslatedWhole()
+    {
+        var s = new SubtitleStabilizer();
+        const string fragment = "Strength\nYou need to take a day of re";
+        s.Feed(fragment);
+        Assert.Equal(StabilizerAction.Translate(fragment), s.Feed(fragment));
+        foreach (var reading in Typing(Typed, fragment.Length + 1)) Assert.Equal(StabilizerAction.None, s.Feed(reading));
+        Assert.Equal(StabilizerAction.Translate(Typed), s.Feed(Typed));
+        Assert.Equal(StabilizerAction.None, s.Feed(Typed));
+    }
+
+    /// Cümle bitince beklemek gerekmez: yazılan satır noktaya varınca ilk karede gider.
+    [Fact]
+    public void TypedLineIsSentAtOnceWhenItEndsTheSentence()
+    {
+        var s = new SubtitleStabilizer();
+        const string whole = "Time to recover from the workout.";
+        foreach (var reading in Typing(whole, 8).SkipLast(1)) Assert.Equal(StabilizerAction.None, s.Feed(reading));
+        Assert.Equal(StabilizerAction.Translate(whole), s.Feed(whole));
+    }
+
+    /// Okuma çöpü tek harf (satırın sonunda ayrı kalan "i") gönderilmiş satırı yeni satır yapmaz.
+    [Fact]
+    public void LoneLetterJunkAfterASentLineIsNotANewLine()
+    {
+        var s = new SubtitleStabilizer();
+        Assert.Equal(StabilizerAction.Translate("Hey there buddy."), s.Feed("Hey there buddy."));
+        Assert.Equal(StabilizerAction.None, s.Feed("Hey there buddy. i"));
+        Assert.Equal(StabilizerAction.None, s.Feed("Hey there buddy. i"));
+    }
+
     private const string Full = "Shit, I just came by to see if there's somethin' I can help you with.";
     private const string Worse = "Shit, I came by to see if there somethinl I can help ya.";
 

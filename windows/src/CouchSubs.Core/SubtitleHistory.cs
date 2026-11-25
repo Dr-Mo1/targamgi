@@ -33,9 +33,13 @@ public sealed class SubtitleHistory
     /// <summary>Satırlar, en yenisi başta.</summary>
     public IReadOnlyList<Entry> Entries => entries;
 
+    /// <summary>Yazılmakta olan satırın yarımı bu süre içinde uzarsa yarım kayıt tamamıyla değiştirilir (yeni kayıt açılmaz).</summary>
+    public static readonly TimeSpan GrowthWindow = TimeSpan.FromSeconds(15);
+
     /// <summary>
-    /// Yeni çeviriyi başa ekler. Aynı satırın yeniden okuması (benzer kaynak metin) yeni kayıt açmaz, son kaydı günceller.
-    /// Boş çeviri eklenmez.
+    /// Yeni çeviriyi başa ekler. Aynı satırın yeniden okuması (benzer kaynak metin) ya da az önceki satırın uzamışı
+    /// (oyun yazıyı harf harf yazıyor: "Time to re" → "Time to recover.") yeni kayıt açmaz, son kaydı günceller: yarım satır
+    /// geçmişte (ve geçmişi okuyan izleyicide) ayrı bir satır olarak kalmaz. Boş çeviri eklenmez.
     /// </summary>
     /// <returns>Geçmiş değiştiyse true.</returns>
     public bool Add(string source, string translation, LineOrigin origin = LineOrigin.Engine, DateTime? date = null)
@@ -44,7 +48,8 @@ public sealed class SubtitleHistory
         if (text.Length == 0) return false;
         source = Clip(source);
         var when = (date ?? DateTime.UtcNow).ToUniversalTime();
-        if (entries.Count > 0 && TextMatch.IsSimilar(TextMatch.Normalize(entries[0].Source), TextMatch.Normalize(source)))
+        if (entries.Count > 0 && (TextMatch.IsSimilar(TextMatch.Normalize(entries[0].Source), TextMatch.Normalize(source))
+            || (when - entries[0].Date <= GrowthWindow && TextMatch.IsGrowth(source, entries[0].Source))))
         {
             entries[0] = new Entry(entries[0].Id, when, source, text, origin);
             return true;

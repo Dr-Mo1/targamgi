@@ -140,7 +140,10 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
 
         emptySince = null;
         goneSince = null;
-        if (TextMatch.IsSimilar(text, candidate, similarity))
+        // Yazı harf harf yazılıyorsa (yeni okuma önceki karenin devamı) satır henüz bitmemiştir: uzun satırda tek harf
+        // benzerliği 0,85'in altına indirmediği için kararlı sayılıp yarım satır ("Time to re") çevriliyordu.
+        // Yazı durunca (iki kare aynı) ya da cümle bitince tamamı çevrilir; beklemek yalnız büyüyen satırda olur.
+        if (!TextMatch.IsTypedGrowth(text, candidate, ignoreLoneLetter: false) && TextMatch.IsSimilar(text, candidate, similarity))
         {
             candidateCount++;
             // İlk aday anlam işaretini kaçırdıysa temiz hızlı yol da düzeltilen metni göndermeli.

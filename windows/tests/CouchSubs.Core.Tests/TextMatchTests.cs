@@ -96,6 +96,39 @@ public class TextMatchTests
         Assert.True(TextMatch.IsGrowth("Then we go home.", "go home"));
     }
 
+    /// W2: oyun yazıyı harf harf yazıyor; yarım sözcükte kalan okuma ("Time to re") tamamının başıdır, yeni satır değil.
+    [Theory]
+    [InlineData("Time to recover.", "Time to re")]
+    [InlineData("Time to rec", "Time to re")]
+    [InlineData("Strength\nYou need recovery.", "Strength\nYou need")]
+    [InlineData("Strength\nYou need re", "Strength\nYou need")]
+    public void TypedGrowthIsTheOldTextExtendedLetterByLetter(string newText, string oldText)
+    {
+        Assert.True(TextMatch.IsTypedGrowth(newText, oldText));
+        Assert.True(TextMatch.IsGrowth(newText, oldText));
+        Assert.True(TextMatch.IsRevision(newText, oldText));
+    }
+
+    [Theory]
+    [InlineData("Time to re", "Time to recover.")]          // kısalma büyüme değil
+    [InlineData("Time to recover.", "Time to recover")]      // noktalama sadeleştirilince aynı metin
+    [InlineData("Hey there buddy i", "Hey there buddy")]     // tek başına kalan harf okuma çöpüdür
+    [InlineData("Gone.", "Go")]                              // çok kısa eski metin
+    [InlineData("Strength\nYou need r", "Strength\nYou need")]
+    [InlineData("Time to recover.", "Strength\nYou need")]   // ilgisiz
+    public void NotTypedGrowth(string newText, string oldText) => Assert.False(TextMatch.IsTypedGrowth(newText, oldText));
+
+    /// Yazılan uzun satırda tek harf benzerliği 0,85'in altına indirmez; yine de aynı altyazı sayılmaz, yenisidir.
+    [Fact]
+    public void LongLineTypedFurtherIsNotTheSameSubtitle()
+    {
+        const string sent = "Strength\nYou need to take a day to rest";
+        Assert.False(TextMatch.IsSameSubtitle(TextMatch.Normalize("Strength\nYou need to take a day to rest an"), TextMatch.NormalizeRows(sent)));
+        Assert.False(TextMatch.IsSameSubtitle(TextMatch.Normalize("Strength\nYou need to take a day to rest and"), TextMatch.NormalizeRows(sent)));
+        // Aynı satırın gürültülü yeniden okuması yine aynıdır.
+        Assert.True(TextMatch.IsSameSubtitle(TextMatch.Normalize("Strength\nYou need to take a day to rst"), TextMatch.NormalizeRows(sent)));
+    }
+
     /// Olumsuzluk ya da sayı farkı karakterce küçüktür ama anlamı tersine çevirir: yeniden okuma sayılmamalı.
     /// Uzun cümlede tek sözcük %85 benzerlik sınırının üstünde kalıyor ("never": 0.86, "5"/"6": 0.92). Kısaltmanın
     /// "t"si (can't → "can t") tek harf olduğu için sözcük karşılaştırmasına hiç girmiyor.
