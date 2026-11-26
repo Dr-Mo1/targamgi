@@ -126,20 +126,9 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
             DropGarbled();
             candidate = "";
             candidateCount = 0;
-            emptySince ??= time;
-            if (sent.Length == 0 && !clearPending) return StabilizerAction.None;
-            // Satırın yeri son okunduğu kareden beri değişmediyse yazı tanıma kaçırmıştır; kalkma sayılmaz.
-            if (goneSince is null && !LooksUnchanged(signature)) goneSince = time;
-            if ((goneSince is { } gone && time - gone >= clearAfterMs) || time - emptySince >= HoldUnchangedMs)
-            {
-                LeaveScreen(time);
-                return StabilizerAction.Clear;
-            }
-            return StabilizerAction.None;
+            return ExpireUnconfirmed(time, signature);
         }
 
-        emptySince = null;
-        goneSince = null;
         // Yazı harf harf yazılıyorsa (yeni okuma önceki karenin devamı) satır henüz bitmemiştir: uzun satırda tek harf
         // benzerliği 0,85'in altına indirmediği için kararlı sayılıp yarım satır ("Time to re") çevriliyordu.
         // Yazı durunca (iki kare aynı) ya da cümle bitince tamamı çevrilir; beklemek yalnız büyüyen satırda olur.
@@ -172,22 +161,32 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         // Gönderilenin gürültülü yeniden okuması yeni satır değildir; TV'de aynı cümle iki kez görünmesin.
         if (IsSame(text, sent))
         {
+            emptySince = null;
+            goneSince = null;
             Remember(signature, box);
             return StabilizerAction.None;
         }
         if (!ready)
         {
             if (garbled) garbledPending = rawText.Trim();
-            return StabilizerAction.None;
+            // Ekrandaki satır büyümeye devam ediyorsa (daktilo efekti) hâlâ ekrandadır; silme sayacı sıfırlanır.
+            if (sentRaw.Length > 0 && TextMatch.IsGrowth(rawText, sentRaw))
+            {
+                emptySince = null;
+                goneSince = null;
+                return StabilizerAction.None;
+            }
+            return ExpireUnconfirmed(time, signature);
         }
         garbledPending = "";
         // Aynı cümlenin bir iki sözcüğü başka okunmuş, daha iyi olmayan okuması da yeni satır değildir; çevrilseydi TV'de
         // aynı cümlenin iki üç çevirisi üst üste dururdu. Daha çok sözcük okuyan okuma yeniden çevrilir (TV yerine koyar).
+        // Gösterilenden kötü okuma satırın hâlâ ekranda olduğunun kanıtı değildir: kapanan notun gürültülü artıkları eski
+        // çeviriyi canlı tutmaz, silme sayacı yürür ve son görünüm yenilenmez.
         if (sentRaw.Length > 0 && TextMatch.IsWorseReread(rawText, sentRaw))
         {
             Note = new StabilizerNote(StabilizerNoteKind.WorseReread, rawText.Trim());
-            Remember(signature, box);
-            return StabilizerAction.None;
+            return ExpireUnconfirmed(time, signature);
         }
 
         // Az önce kalkan satır geri geldiyse okuma birkaç kare kaçmıştır: çevirisi yeniden gösterilir, yeniden çevrilmez.
@@ -201,8 +200,19 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
             Remember(signature, box);
             return StabilizerAction.Restore(back.Raw);
         }
+        // Az önce kalkan satırın daha kötü yeniden okuması (kapanan not/yazı kalıntısı) yeni satır diye çevrilmez.
+        if (history.Any(h => time - h.LeftAt <= RestoreWithinMs && TextMatch.IsWorseReread(rawText, h.Raw)))
+        {
+            Note = new StabilizerNote(StabilizerNoteKind.WorseReread, rawText.Trim());
+            return ExpireUnconfirmed(time, signature);
+        }
         // Çevirisi az önce başarısız olan satır her karede yeniden istenmez.
-        if (forgotten.Length > 0 && time < retryAt && IsSame(text, forgotten)) return StabilizerAction.None;
+        if (forgotten.Length > 0 && time < retryAt && IsSame(text, forgotten))
+        {
+            emptySince = null;
+            goneSince = null;
+            return StabilizerAction.None;
+        }
 
         LeaveScreen(time);
         forgotten = "";
@@ -210,6 +220,21 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         sent = TextMatch.NormalizeRows(sentRaw);
         Remember(signature, box);
         return StabilizerAction.Translate(sentRaw);
+    }
+
+    /// <summary>Boş kare ya da ekrandakini doğrulamayan (çöp / daha kötü) okuma: silme sayacını yürütür.</summary>
+    private StabilizerAction ExpireUnconfirmed(long time, byte[]? signature)
+    {
+        emptySince ??= time;
+        if (sent.Length == 0 && !clearPending) return StabilizerAction.None;
+        // Satırın yeri son okunduğu kareden beri değişmediyse yazı tanıma kaçırmıştır; kalkma sayılmaz.
+        if (goneSince is null && !LooksUnchanged(signature)) goneSince = time;
+        if ((goneSince is { } gone && time - gone >= clearAfterMs) || time - emptySince >= HoldUnchangedMs)
+        {
+            LeaveScreen(time);
+            return StabilizerAction.Clear;
+        }
+        return StabilizerAction.None;
     }
 
     /// <summary>Ekrandaki satır bu karede okundu: bölgenin izi ve satırın yeri saklanır (yer bilinmiyorsa hiçbiri).</summary>
@@ -242,6 +267,8 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
             sent = "";
             sentRaw = "";
         }
+        emptySince = null;
+        goneSince = null;
         lastSeen = null;
         clearPending = false;
     }

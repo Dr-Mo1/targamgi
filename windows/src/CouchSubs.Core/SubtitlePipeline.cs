@@ -626,10 +626,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // Tam cümle gibi görünen gürültülü okuma da ("Yeah? Dihnnr.") buna dahildir; bu yüzden beklemeden önce bakılır.
         // Uzamış okuma (daktilo efekti) yeniden okuma değildir: yerine koymak için çevrilir (aşağıda beklemeden).
         var grows = lastSent is { } recent && TextMatch.IsGrowth(source, recent.Source);
+        var score = ReadingScore(source);
         if (lastSent is { } last && !grows && (!packed || (last.At > lastClearAt && IsPackedFragment(source, last.Source)))
-            && now() - last.At < RereadWithinMs && AllLinesCovered(source, last.Source) && ReadingScore(source) <= last.Score)
+            && now() - last.At < RereadWithinMs && AllLinesCovered(source, last.Source) && score <= last.Score)
         {
-            lastSent = last with { At = now() };
+            if (score == last.Score && last.At > lastClearAt) lastSent = last with { At = now() };
             Write($"yeniden-okuma: {SubtitleLog.Excerpt(source)} az önce çevrilenden iyi değil, yok sayıldı");
             return null;
         }

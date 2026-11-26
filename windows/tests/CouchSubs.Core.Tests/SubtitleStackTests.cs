@@ -128,6 +128,18 @@ public class SubtitleStackTests
         Assert.True(stack.IsEmpty(2.61));
     }
 
+    /// Uzun not/ekran bloğu (paragraphs: true) kaynak kapanınca okuma süresi beklemeden hemen kalkar.
+    [Fact]
+    public void ClearHidesLongNoteImmediatelyWithoutReadingHold()
+    {
+        var stack = new SubtitleStack();
+        var note = string.Join('\n', Enumerable.Repeat("أكرر هذا ليس مزحة ولن أتحمل المزاحين إطلاقًا.", 6));
+        stack.Show(note, 20000, paragraphs: true, now: 0);
+        Assert.False(stack.IsEmpty(0.5));
+        stack.Clear(0.5);
+        Assert.True(stack.IsEmpty(0.5));
+    }
+
     [Fact]
     public void ClearAfterReadingTimeHidesAtOnce()
     {

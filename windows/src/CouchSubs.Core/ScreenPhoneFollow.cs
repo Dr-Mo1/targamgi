@@ -114,6 +114,66 @@ public sealed class ScreenPhoneFollow
 }
 
 /// <summary>
+/// "Ekranı çevir" ile gösterilen not/broşür kapandığında (kaynak metin ekrandan kalkınca) çeviriyi ~1 sn içinde
+/// temizlemek için alan izini yoklar. Alanın pikselleri değişmedikçe OCR çalışmaz; değişince metin doğrulanır ve
+/// <see cref="MissTurns"/> ardışık yoklamada kaynak yoksa kapandı sayılır.
+/// </summary>
+public sealed class ScreenCloseWatch
+{
+    public const int Interval = 350;
+    public const int MissTurns = 2;
+
+    private byte[] baseline;
+    private int misses;
+
+    public CropRegion Region { get; }
+    public string Fingerprint { get; }
+
+    public ScreenCloseWatch(Frame frame, IReadOnlyList<ScreenTranslation.Item> items, string fingerprint)
+    {
+        Region = BoundsOf(items);
+        Fingerprint = fingerprint;
+        baseline = RegionCropper.Signature(RegionCropper.Crop(frame, Region));
+    }
+
+    public static CropRegion BoundsOf(IReadOnlyList<ScreenTranslation.Item> items)
+    {
+        if (items.Count == 0) return new CropRegion(0, 1, 0, 1);
+        var box = items.Select(item => item.Box).Aggregate((a, b) => a.Union(b));
+        var top = Math.Clamp(box.Top, 0, 1);
+        var bottom = Math.Clamp(box.Bottom, 0, 1);
+        var left = Math.Clamp(box.Left, 0, 1);
+        var right = Math.Clamp(box.Right, 0, 1);
+        return right > left && bottom > top ? new CropRegion(top, bottom, left, right) : new CropRegion(0, 1, 0, 1);
+    }
+
+    /// <summary>Alanın pikselleri değiştiyse yeni izi döner (OCR doğrulaması gerekir); değişmediyse null (not hâlâ açık).</summary>
+    public byte[]? PixelsChanged(Frame current)
+    {
+        var signature = RegionCropper.Signature(RegionCropper.Crop(current, Region));
+        if (ScreenPhoneFollow.ChangedShare(baseline, signature) <= ScreenPhoneFollow.ChangeShare)
+        {
+            misses = 0;
+            return null;
+        }
+        return signature;
+    }
+
+    /// <summary>Değişen kareden okunan metin izi: kaynak hâlâ aynıysa false, kapandıysa true.</summary>
+    public bool CheckReading(string currentFingerprint, byte[] signature)
+    {
+        if (ScreenTranslation.IsSameScreen(currentFingerprint, Fingerprint))
+        {
+            misses = 0;
+            baseline = signature;
+            return false;
+        }
+        misses++;
+        return misses >= MissTurns;
+    }
+}
+
+/// <summary>
 /// Telefon sohbetlerinin çevirileri, sohbetin başlığıyla (kişi adı) birlikte saklanır: başka bir sohbete geçip geri dönünce
 /// mesajlar yeniden çevrilmez, kart hemen dolar. Çevirmen ya da hedef dil değişince uygulama yenisini kurar.
 /// </summary>

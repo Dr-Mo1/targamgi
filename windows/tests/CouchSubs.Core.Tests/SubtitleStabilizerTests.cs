@@ -134,6 +134,43 @@ public class SubtitleStabilizerTests
         Assert.Equal(StabilizerAction.None, s.Feed(Worse));
     }
 
+    /// Kapanan uzun notun daha kötü yeniden okumaları eski çeviriyi canlı tutmamalı; kaynak gidince ~1 sn içinde silinir
+    /// ve hemen ardından gelen kötü artıklar satırı yeniden çevirtmez.
+    [Fact]
+    public void WorseRereadsOfClosingNoteClearWithinClearTimeAndDoNotRetranslate()
+    {
+        var clock = new TestClock();
+        var s = new SubtitleStabilizer(clock: clock.Read);
+        Assert.True(TextMatch.IsWorseReread(Worse, Full));
+        Assert.Equal(StabilizerAction.Translate(Full), s.Feed(Full, Scene(), Place));
+        var closed = Scene(x => SubtitleSpot(x, 60));
+        clock.Now += 50;
+        Assert.Equal(StabilizerAction.None, s.Feed(Worse, closed, Place));
+        clock.Now += SubtitleStabilizer.ClearAfterMs - 1;
+        Assert.Equal(StabilizerAction.None, s.Feed(Worse, closed, Place));
+        clock.Now += 1;
+        Assert.Equal(StabilizerAction.Clear, s.Feed(Worse, closed, Place));
+        // Temizlendikten hemen sonra gelen gürültülü artık satırı yeniden çevirtmez.
+        clock.Now += 100;
+        Assert.Equal(StabilizerAction.None, s.Feed(Worse, closed, Place));
+    }
+
+    /// Boş karelerin arasına düşen tek tük kötü ya da çöp okuma silme sayacını sıfırlamaz.
+    [Fact]
+    public void NoisyRereadBetweenEmptyFramesDoesNotResetClearTimer()
+    {
+        var clock = new TestClock();
+        var s = new SubtitleStabilizer(clock: clock.Read);
+        Assert.Equal(StabilizerAction.Translate(Full), s.Feed(Full));
+        Assert.Equal(StabilizerAction.None, s.Feed(""));
+        clock.Now += 300;
+        Assert.Equal(StabilizerAction.None, s.Feed(Worse));
+        clock.Now += 300;
+        Assert.Equal(StabilizerAction.None, s.Feed("Gtt solkolfege."));
+        clock.Now += SubtitleStabilizer.ClearAfterMs - 600;
+        Assert.Equal(StabilizerAction.Clear, s.Feed(""));
+    }
+
     /// Önce eksik okunan cümlenin daha çok sözcüklü okuması gelirse yeniden çevrilir (TV eskisinin yerine koyar).
     [Fact]
     public void BetterRereadOfSentLineIsTranslated()

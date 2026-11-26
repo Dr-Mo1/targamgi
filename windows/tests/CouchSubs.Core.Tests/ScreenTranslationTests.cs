@@ -38,6 +38,28 @@ public class ScreenTranslationTests
         Assert.Equal(20000, ScreenTranslation.BlockMilliseconds(new string('a', 500)));
     }
 
+    /// <summary>Uzun not kapandığında (pikseller değişip kaynak metin gidince) ~1 sn içinde kapanış algılanır.</summary>
+    [Fact]
+    public void ScreenCloseWatchClearsWithinOneSecondWhenNoteCloses()
+    {
+        var open = Frame.Blank(64, 64);
+        Array.Fill(open.Pixels, (byte)220);
+        var closed = Frame.Blank(64, 64);
+        var item = new ScreenTranslation.Item("Have you seen my snake Abe?", "هل رأيت ثعباني آبي؟", new TextBox(0.2, 0.2, 0.8, 0.7), 0.04);
+        var watch = new ScreenCloseWatch(open, [item], "have you seen my snake abe");
+
+        Assert.True(ScreenCloseWatch.Interval * ScreenCloseWatch.MissTurns <= 1000);
+        // Not açıkken pikseller aynı: OCR çalışmaz, kapanış sayılmaz.
+        Assert.Null(watch.PixelsChanged(open));
+        // Not kapandı: iki ardışık boş okumada temizlenir.
+        var sig1 = watch.PixelsChanged(closed);
+        Assert.NotNull(sig1);
+        Assert.False(watch.CheckReading("", sig1));
+        var sig2 = watch.PixelsChanged(closed);
+        Assert.NotNull(sig2);
+        Assert.True(watch.CheckReading("", sig2));
+    }
+
     [Fact]
     public void LinesFarApartBecomeSeparateGroups()
     {

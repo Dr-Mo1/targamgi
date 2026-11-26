@@ -331,6 +331,41 @@ public class SubtitlePipelineTests
         Assert.Equal(1, sender.Clears);
     }
 
+    private sealed class ArabicNoteTranslator : ITextTranslator
+    {
+        public List<string> Requested { get; } = [];
+        public Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
+        {
+            lock (Requested) Requested.Add(text);
+            return Task.FromResult("أكرر هذا ليس مزحة ولن أتحمل المزاحين هنا.");
+        }
+    }
+
+    /// Uzun not gösterildikten sonra kaynak kapanıp gürültülü yeniden okumalar gelse bile ~1 sn içinde temizlenir.
+    [Fact]
+    public async Task LongNoteClearsWithinOneSecondWhenSourceDisappearsWithNoisyRereads()
+    {
+        const string note = "I repeat this is not a hoax and I will not tolerate pranksters here.";
+        const string worse = "repeat this is nt ha and will nt tlerate prnkters here.";
+        Assert.True(TextMatch.IsWorseReread(worse, note));
+        var sender = new FakeSender();
+        var clock = new TestClock();
+        var translator = new ArabicNoteTranslator();
+        var frames = Lines((note, 2), (worse, 17), ("", 4));
+        var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, sender, clock: clock.Read) { TargetLanguage = "ar" };
+        await Run(pipeline, 2, clock: clock);
+        var shownAt = clock.Now;
+        Assert.Single(sender.Sent);
+        Assert.Equal(0, sender.Clears);
+        // 17 kare × 50 ms = 850 ms (<= 1 sn): kötü yeniden okumalar çeviriyi canlı tutmaz, temizlenir.
+        await Run(pipeline, 17, clock: clock);
+        Assert.Equal(1, sender.Clears);
+        Assert.True(clock.Now - shownAt <= 1000);
+        await Run(pipeline, 4, clock: clock);
+        Assert.Single(translator.Requested);
+        Assert.Single(sender.Sent);
+    }
+
     /// Kalkıp 1,5 sn içinde geri gelen satır çevirmene gitmeden eski çevirisiyle yeniden gösterilir.
     [Fact]
     public async Task LineReturningSoonAfterClearIsRestoredWithoutTranslating()

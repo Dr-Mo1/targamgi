@@ -477,4 +477,56 @@ public class ScreenTranslationControllerTests
         lock (received) Assert.Contains(received, e => e.Kind == SubtitleEventKind.Subtitle && e.Text.Contains("PS5", StringComparison.Ordinal));
         controller.Stop();
     }
+
+    /// <summary>Arapça Num 9 uzun notu gösterdikten sonra kaynak kapanınca ~1 sn içinde kendiliğinden temizlenir.</summary>
+    [Fact]
+    public async Task LongArabicNoteClearsQuicklyWhenSourceCloses()
+    {
+        var (controller, services) = Ready();
+        controller.SubtitleEcho = null;
+        controller.Settings = controller.Settings.WithEngine(TranslationEngine.Local) with
+        {
+            TargetLanguage = "ar",
+            Output = SubtitleOutput.Computer,
+        };
+        services.ReaderLines = new Reading([
+            new TextLine("Have you seen Abe?", new TextBox(0.2, 0.15, 0.8, 0.18)),
+            new TextLine("My pet snake ran away.", new TextBox(0.2, 0.25, 0.8, 0.28)),
+            new TextLine("Please call Kirk now.", new TextBox(0.2, 0.35, 0.8, 0.38)),
+            new TextLine("This is not a hoax.", new TextBox(0.2, 0.45, 0.8, 0.48)),
+            new TextLine("No pranksters allowed.", new TextBox(0.2, 0.55, 0.8, 0.58)),
+            new TextLine("No lunatics please.", new TextBox(0.2, 0.65, 0.8, 0.68)),
+        ]);
+        var noteFrame = Frame.Blank(64, 64);
+        Array.Fill(noteFrame.Pixels, (byte)220);
+        var received = new List<SubtitleEvent>();
+        controller.OverlayEvent += e => { lock (received) received.Add(e); };
+        await controller.StartAsync();
+        controller.ToggleSubtitles();
+        services.Streams[0].Emit(noteFrame);
+        lock (received) received.Clear();
+
+        Assert.Equal(ScreenOutcome.Shown, await controller.TranslateScreenAsync());
+        lock (received)
+            Assert.Contains(received, e => e.Kind == SubtitleEventKind.Subtitle && e.Paragraphs && e.DurationMs >= 10000);
+
+        lock (received) received.Clear();
+        services.ReaderLines = Reading.Empty;
+        services.Streams[0].Emit(Frame.Blank(64, 64));
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (received)
+                if (received.Any(e => e.Kind == SubtitleEventKind.Clear) && received.Any(e => e.Kind == SubtitleEventKind.ScreenClear))
+                    break;
+            await Task.Delay(25);
+        }
+        lock (received)
+        {
+            Assert.Contains(received, e => e.Kind == SubtitleEventKind.Clear);
+            Assert.Contains(received, e => e.Kind == SubtitleEventKind.ScreenClear);
+        }
+        controller.Stop();
+    }
 }

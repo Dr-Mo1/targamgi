@@ -73,7 +73,9 @@ public sealed class SubtitleStack
         }
         var reading = 2 + text.Length * 0.06;
         var visible = durationMs > 0 ? Math.Max(MinVisible, durationMs / 1000.0) : Math.Min(8, reading);
-        current = new Current(NextId(), text, paragraphs, now, now + visible, now + Math.Min(HoldMax, reading));
+        // Çok satırlı notlar ve ekran blokları (paragraphs: true) kaynak kapanınca okuma süresi beklemeden kalkar.
+        var holdUntil = paragraphs ? now : now + Math.Min(HoldMax, reading);
+        current = new Current(NextId(), text, paragraphs, now, now + visible, holdUntil);
     }
 
     /// <summary>Bilgisayardan gelen "temizle": yazı okunacak kadar görünmediyse kalan süre dolunca kalkar.</summary>

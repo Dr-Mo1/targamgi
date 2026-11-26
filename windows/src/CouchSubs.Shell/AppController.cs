@@ -1704,9 +1704,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             {
                 var ms = ScreenTranslation.BlockMilliseconds(joined);
                 server.SendSubtitle(joined, ms, paragraphs: true);
+                var blockSerial = Interlocked.Read(ref subtitleSerial);
                 screenShownUntil = DateTime.UtcNow.AddMilliseconds(ms);
+                _ = WatchScreenCloseAsync(frame, reader, items, fingerprint, blockSerial);
             }
-            else if (!items.Any(item => item.IsPhoneMessage)) _ = FollowPhoneAsync(frame);
+            else if (!items.Any(item => item.IsPhoneMessage)) _ = FollowPhoneAsync(frame, reader, items, fingerprint);
             return ScreenOutcome.Shown;
         }
         catch (OperationCanceledException)
@@ -1741,13 +1743,16 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// uzar, telefon kapanınca kart kalkar. Önceden kart tek karenin çevirisiydi: başka sohbete geçince eskisi kalıyor,
     /// süresi dolunca kayboluyordu (Mac ile aynı).
     /// </summary>
-    private async Task FollowPhoneAsync(Frame frame)
+    private async Task FollowPhoneAsync(Frame frame, ITextReader? reader = null,
+                                        IReadOnlyList<ScreenTranslation.Item>? items = null, string? fingerprint = null)
     {
         var follow = screenFollow ?? new ScreenPhoneFollow();
         var look = await Task.Run(() => ScreenPhoneFollow.Look(frame)).ConfigureAwait(true);
         if (look is not { } found)
         {
             if (screenFollow == follow) StopFollowing();
+            if (reader is not null && items is { Count: > 0 } && fingerprint is not null && isRunning && DateTime.UtcNow < screenShownUntil)
+                _ = WatchScreenCloseAsync(frame, reader, items, fingerprint, blockSerial: null);
             return;
         }
         follow.Settled(found.Box, found.Signature);
@@ -1790,9 +1795,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private void StopFollowing()
     {
-        screenFollowWork?.Cancel();
-        screenFollowWork = null;
+        var work = Interlocked.Exchange(ref screenFollowWork, null);
         screenFollow = null;
+        try { work?.Cancel(); }
+        catch (ObjectDisposedException) { }
     }
 
     /// <summary>Telefon kartı izlenirken telefon aynı: çevirilerin süresi dolmak üzereyse yeniden gönderilip uzatılır.</summary>
@@ -1830,14 +1836,53 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         };
     }
 
-    private void HideScreen()
+    /// <summary>
+    /// "Ekranı çevir" ile gösterilen not/broşür açıkken kareleri izler; kaynak kapanınca çeviriyi ~1 sn içinde kaldırır.
+    /// </summary>
+    private async Task WatchScreenCloseAsync(Frame frame, ITextReader reader, IReadOnlyList<ScreenTranslation.Item> items,
+                                             string fingerprint, long? blockSerial)
+    {
+        StopFollowing();
+        var work = new CancellationTokenSource();
+        screenFollowWork = work;
+        try
+        {
+            var watch = await Task.Run(() => new ScreenCloseWatch(frame, items, fingerprint), work.Token).ConfigureAwait(true);
+            while (!work.IsCancellationRequested)
+            {
+                await Task.Delay(ScreenCloseWatch.Interval, work.Token).ConfigureAwait(true);
+                if (screenFollowWork != work || !isRunning || DateTime.UtcNow >= screenShownUntil) return;
+                if (screenWork is not null || lastFrame is not { } current || ReferenceEquals(current, frame)) continue;
+                var changed = await Task.Run(() => watch.PixelsChanged(current), work.Token).ConfigureAwait(true);
+                if (work.IsCancellationRequested || screenFollowWork != work) return;
+                if (changed is null) continue;
+                var currentReading = await ScreenTranslation.ReadAsync(current, reader, SubtitleEcho, work.Token).ConfigureAwait(true);
+                if (work.IsCancellationRequested || screenFollowWork != work) return;
+                if (!watch.CheckReading(ScreenTranslation.Fingerprint(currentReading), changed)) continue;
+                SubtitleLog.Write("ekran çevirisi kalktı: kaynak kapandı");
+                var clearSubtitle = blockSerial is { } serial && Interlocked.Read(ref subtitleSerial) == serial;
+                HideScreen(clearSubtitle);
+                return;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+        finally
+        {
+            if (Interlocked.CompareExchange(ref screenFollowWork, null, work) == work)
+                screenFollow = null;
+            work.Dispose();
+        }
+    }
+
+    private void HideScreen(bool clearSubtitle = true)
     {
         StopFollowing();
         screenShownUntil = default;
         screenFingerprint = "";
         screenItems = [];
         server.ClearScreen();
-        server.Clear();
+        if (clearSubtitle) server.Clear();
     }
 
     /// <summary>Kurulumu baştan başlatır (kayıtlı her şeyi siler).</summary>
@@ -2083,8 +2128,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         OverlayAdjusting = false;
     }
 
+    private long subtitleSerial;
+
     private void OnSubtitleEvent(SubtitleEvent e)
     {
+        if (e.Kind == SubtitleEventKind.Subtitle) Interlocked.Increment(ref subtitleSerial);
         post(() => StreamEvent?.Invoke(e));
         if (!ShowsOnComputer) return;
         post(() => OverlayEvent?.Invoke(e));
@@ -2184,6 +2232,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         activeReader = null;
         screenWork?.Cancel();
         screenWork = null;
+        StopFollowing();
         if (DateTime.UtcNow < screenShownUntil) server.ClearScreen();
         screenShownUntil = default;
         SubtitlesPaused = false;
