@@ -910,7 +910,7 @@
     }
     shownAt = now;
     shownParagraphs = !!paragraphs;
-    holdUntil = shownAt + Math.min(HOLD_MAX_MS, 2500 + text.length * 90); // Arabic fork: was 2000 + 60/char.
+    holdUntil = paragraphs ? shownAt : shownAt + Math.min(HOLD_MAX_MS, 2500 + text.length * 90); // Arabic fork: was 2000 + 60/char; paragraphs clear immediately.
     currentBox = validBox(box);
     // "Örtsün": oyundaki altyazının yeri gelmezse son bilinen yer örtülür (Mac, Windows ve OBS katmanı ile aynı).
     if (!currentBox && placement === 'cover' && !paragraphs) currentBox = lastCoverBox;
