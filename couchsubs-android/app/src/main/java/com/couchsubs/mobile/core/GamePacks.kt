@@ -317,11 +317,17 @@ class GamePackLibrary(
     private val userDirectory: File?,
     /** Ayarlar › Oyun paketleri'nden içe aktarılan topluluk paketleri ([GamePackImporter]); en son okunur, çakışan satırda kazanır. */
     private val importedDirectory: File? = null,
+    /**
+     * Whatever decides which files [bundled] returns (the Arabic style in force). Asked before every lookup: when the answer
+     * changes the library reads its packs again, so a pack of one style can not outlive a switch to the other.
+     */
+    private val contentKey: (() -> Any?)? = null,
 ) {
     data class Info(val id: String, val title: String, val entries: Int, val builtIn: Boolean)
 
     private val lock = Any()
     private var loaded = false
+    private var loadedKey: Any? = null
     private var packs: List<Pair<GamePack, Boolean>> = emptyList()
     @Volatile private var disabled: Set<String> = emptySet()
     /**
@@ -503,8 +509,10 @@ class GamePackLibrary(
     fun find(text: String): String? = findWithPack(text)?.text
 
     private fun loadIfNeeded() {
-        if (loaded) return
+        val key = contentKey?.invoke()
+        if (loaded && key == loadedKey) return
         loaded = true
+        loadedKey = key
         val list = mutableListOf<Pair<GamePack, Boolean>>()
         fun add(fileName: String, data: ByteArray, builtIn: Boolean) {
             val pack = try {

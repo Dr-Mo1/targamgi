@@ -250,6 +250,7 @@ private fun httpGet(url: String): ByteArray {
         // okumasın, her bakışta sunucuya gidilsin (iPhone'da da liste önbelleği atlar).
         connection.useCaches = false
         connection.setRequestProperty("Cache-Control", "no-cache")
+        connection.setRequestProperty("User-Agent", com.couchsubs.mobile.translation.AppUserAgent.VALUE)
         val status = connection.responseCode
         if (status !in 200..299) throw PackDownloadException(status, "HTTP $status")
         return connection.inputStream.use { it.readBytes() }

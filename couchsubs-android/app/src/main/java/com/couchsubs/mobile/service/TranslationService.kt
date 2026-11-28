@@ -683,17 +683,18 @@ class TranslationService : Service() {
         ActivityLog.translateStart(settings.translationStyle.id, playedGame)
         val xboxConsole = if (settings.xbox && !demo) settings.xboxConsole else null
         // Paketler ücretsiz: uygulamayla gelenler ve sunucudan inmiş güncel sürümler. Ayardan kapatılırsa aranmaz.
-        val library = Services.packLibrary(this)
+        val library = Services.packLibrary(this) { playedGame }
         packs = library
         // Terim sözlüğü ve kalıcı önbellek (iPhone ile aynı biçim): önceki oturumlarda çevrilen cümleler hemen gelir.
         val glossary = if (settings.translationLanguage == "tr") Glossary.load(this) else Glossary.Empty
         glossaryInUse = glossary
         val free = MlKitTranslator(cache(MlKitTranslator.ENGINE_ID), glossary, if (settings.translationLanguage == "tr") "tr" else "ar").also { freeTranslator = it }
-        val styleData = com.couchsubs.mobile.translation.ArabicStyleAssets.load(this, settings.translationStyle)
-        arabicSlang = styleData.glossary
-        arabicPrompt = styleData.prompt
-        arabicCorrections = styleData.corrections
-        val translator = engineTranslator(wrapFree(free))
+        // A new session reads the style files from disk again (they may have been updated); every chain below is built from the
+        // data of ONE style and is rebuilt when the style in force changes (see styledTranslator).
+        styleDataByStyle.clear()
+        lastStyleInForce = styleInForce()
+        val translator = styledTranslator { free }
+        styleSwitchListener = settings.onTranslationStyleChanged { styleMayHaveChanged() }
         val subtitleServer = SubtitleServer(instanceId = installationId(this), key = settings.subtitleAccessKey, obsOverlay = assets.open("obs-overlay.html").bufferedReader().use { it.readText() },
             secondScreenPage = assets.open("second-screen.html").bufferedReader().use { it.readText() }).also { server = it }
         subtitleServer.pairing.setSession(true)
@@ -778,7 +779,7 @@ class TranslationService : Service() {
                 } else if (packTitles != null && settings.packsEnabled) {
                     library.setDisabled(settings.disabledPacks)
                     PackLookup.match(library, text)?.let { match ->
-                        if (settings.translationLanguage == "ar" && !com.couchsubs.mobile.translation.TranslationStyle.allowsStreet(playedGame))
+                        if (settings.translationLanguage == "ar" && mustBeClean())
                             match.copy(text = com.couchsubs.mobile.translation.ArabicProfanityFilter.clean(match.text))
                         else match
                     }
@@ -830,8 +831,8 @@ class TranslationService : Service() {
         // ortak havuza önerilmez (arayüz yazıları havuzu kirletmesin). Mac ve iPhone ile aynı.
         val areaReader = SubtitleReader().also { regionReader = it }
         // Ön okuma, bulut kotasını tüketmemeli veya paketin son eşleşmesini (oyun tanıma) değiştirmemeli.
-        val areaTranslator = engineTranslator(wrapFree(free.separate()))
-        val earlyTranslator = if (settings.engine == EngineChoice.FREE && packTitles == null) engineTranslator(wrapFree(free.separate())) else null
+        val areaTranslator = styledTranslator { free.separate() }
+        val earlyTranslator = if (settings.engine == EngineChoice.FREE && packTitles == null) styledTranslator { free.separate() } else null
         regionWatcher = com.couchsubs.mobile.core.RegionWatcher({ crop -> areaReader.read(crop.pixels as RegionPixels) },
             areaTranslator, subtitleServer,
             prefetchWork = regionPrefetch,
@@ -860,7 +861,7 @@ class TranslationService : Service() {
                 } else if (packTitles != null && settings.packsEnabled) {
                     library.setDisabled(settings.disabledPacks)
                     PackLookup.match(library, text)?.let { match ->
-                        if (settings.translationLanguage == "ar" && !com.couchsubs.mobile.translation.TranslationStyle.allowsStreet(playedGame))
+                        if (settings.translationLanguage == "ar" && mustBeClean())
                             match.copy(text = com.couchsubs.mobile.translation.ArabicProfanityFilter.clean(match.text))
                         else match
                     }
@@ -972,6 +973,8 @@ class TranslationService : Service() {
                 playsGta6 = game?.name?.let { com.couchsubs.mobile.core.GameName.key(it) == "gta 6" } == true
                 refreshPresetAreas()
                 resetScreenText()
+                // The game decides whether street Arabic is allowed: a game that is not a GTA turns a street choice into clean.
+                styleMayHaveChanged()
                 linePool.setGame(game)
                 // Yeni oyun: o oyunun (havuzdan otomatik) paketi sunucuda yeni çıkmış olabilir; inerse bu oturumun
                 // paketleri hemen yeniden okunur (iPhone'daki gibi).
@@ -1256,7 +1259,8 @@ class TranslationService : Service() {
             if (!refresh) failScreen(generation, getString(R.string.error_translation))
             return
         }
-        val memoryKey = "${settings.target}|${settings.engine}|${settings.translationStyle.id}|${settings.localAiServer?.engineId}"
+        val memoryKey = com.couchsubs.mobile.translation.ScreenMemoryKey.of(
+            settings.target.toString(), settings.engine.toString(), styleInForce(), settings.localAiServer?.engineId)
         if (memoryKey != screenMemoryKey) {
             screenMemoryKey = memoryKey
             screenMemory = PhoneChatMemory()
@@ -1282,7 +1286,7 @@ class TranslationService : Service() {
                 if (!refresh) screenRecheck = false
                 screenFingerprint = fingerprint
                 // Yapay zekâda ekranın bütün yazıları tek istekte gider (bkz. AiTranslator.translateAll).
-                val translator = engineTranslator(wrapFree(free.separate()))
+                val translator = styledTranslator { free.separate() }
                 // Yazıların içindeki kumanda simgeleri okunan kareden kesilir (ButtonIcons). Çeviriler özgün yazının
                 // stilinde kendi yerlerine çizilir; GTA 6 telefonunun yazıları yanında mesaj kartında (ScreenPhoneCard).
                 val phone = com.couchsubs.mobile.core.ScreenPhoneCard.phone(
@@ -1395,31 +1399,73 @@ class TranslationService : Service() {
         }
     }
 
-    /** Wrap the FREE Arabic engine with the profanity filter in clean style or whenever a non-GTA game is played. */
-    private fun wrapFree(raw: TextTranslator): TextTranslator =
-        if (settings.translationLanguage == "ar")
-            object : TextTranslator {
-                override val translationLanguage: String get() = raw.translationLanguage
-                override val translatesTogether: Boolean get() = raw.translatesTogether
-                override fun noteSpeaker(name: String) = raw.noteSpeaker(name)
-                private fun shouldClean(): Boolean =
-                    settings.translationStyle == com.couchsubs.mobile.translation.TranslationStyle.CLEAN ||
-                        !com.couchsubs.mobile.translation.TranslationStyle.allowsStreet(playedGame)
-                override fun translate(text: String): String {
-                    val out = raw.translate(text)
-                    return if (shouldClean()) com.couchsubs.mobile.translation.ArabicProfanityFilter.clean(out) else out
-                }
-                override fun translateAll(texts: List<String>): List<String> {
-                    val out = raw.translateAll(texts)
-                    return if (shouldClean()) out.map(com.couchsubs.mobile.translation.ArabicProfanityFilter::clean) else out
-                }
-            }
-        else raw
+    /**
+     * The Arabic style in force right now: the chosen one, or clean while the running game is not a GTA. Everything that
+     * depends on the style (cache, prompt, glossary, corrections, pack) is chosen from this one answer.
+     */
+    private fun styleInForce(): com.couchsubs.mobile.translation.TranslationStyle =
+        com.couchsubs.mobile.translation.TranslationStyle.effective(settings.translationStyle, playedGame)
 
-    /** Çevrimiçi motor seçilip anahtarı girildiyse o, hatada yerel motor; yoksa null. */
+    /** The output must be cleaned of crude words: clean style chosen, or a game where street Arabic is not allowed. */
+    private fun mustBeClean(): Boolean =
+        com.couchsubs.mobile.translation.TranslationStyle.mustBeClean(settings.translationStyle, playedGame)
+
+    /** Prompt, glossary and corrections of one style, read from the secure-data folder once per session. */
+    private val styleDataByStyle = java.util.concurrent.ConcurrentHashMap<com.couchsubs.mobile.translation.TranslationStyle,
+        com.couchsubs.mobile.translation.ArabicStyleData>()
+
+    private fun styleData(style: com.couchsubs.mobile.translation.TranslationStyle) =
+        styleDataByStyle.getOrPut(style) { com.couchsubs.mobile.translation.ArabicStyleAssets.load(this, style) }
+
+    @Volatile private var lastStyleInForce = com.couchsubs.mobile.translation.TranslationStyle.DEFAULT
+    @Volatile private var styleSwitchListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /**
+     * Arabic: a chain (pack, corrections, engine) built for the style in force, built again whenever that style changes, inside
+     * a filter that cleans every result while clean Arabic is required. Other languages: the plain chain.
+     * [free]: the free engine, asked again for every chain that is built.
+     */
+    private fun styledTranslator(free: () -> TextTranslator): TextTranslator =
+        if (settings.translationLanguage == "ar")
+            com.couchsubs.mobile.translation.CleanArabicTranslator(
+                com.couchsubs.mobile.translation.StyleSwitchingTranslator(::styleInForce) { style -> engineTranslator(free(), style) },
+            ) { mustBeClean() }
+        else engineTranslator(free(), com.couchsubs.mobile.translation.TranslationStyle.DEFAULT)
+
+    private fun styleMayHaveChanged() {
+        try {
+            background.execute { onStyleSwitched() }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The service is closing; nothing is left to clean.
+        }
+    }
+
+    /**
+     * The style in force changed during a session (the user switched, or the game is not a GTA). Chains rebuild themselves at
+     * their next call; this drops everything the old style already produced and is still held in memory: the line on screen,
+     * the queue, the stabilizer's last rows, the extra areas' translations, the phone-chat memory and the phone screen's lists.
+     * Results still in flight carry the old session number and are discarded.
+     */
+    private fun onStyleSwitched() {
+        val now = styleInForce()
+        if (destroyed || now == lastStyleInForce) return
+        lastStyleInForce = now
+        pipeline?.reset()
+        regionWatcher?.reset()
+        resetGamePhone()
+        resetScreenText()
+        screenMemory = PhoneChatMemory()
+        screenMemoryKey = ""
+        hideScreen()
+        server?.clear()
+        server?.clearRegions()
+        LiveState.update { it.withoutShownLines() }
+    }
+
     /** Seçili motor; deneme modunda motor çeviremezse örnek satırların hazır çevirisi ([DemoTranslator]). */
-    private fun engineTranslator(free: TextTranslator): TextTranslator =
+    private fun engineTranslator(free: TextTranslator, style: com.couchsubs.mobile.translation.TranslationStyle): TextTranslator =
         run {
+            val data = styleData(style)
             val target = settings.translationLanguage
             val fallback = if (target == "ar") {
                 if (settings.engine == EngineChoice.SERVER) free
@@ -1429,11 +1475,12 @@ class TranslationService : Service() {
                 override val translationLanguage: String get() = target
                 override fun translate(text: String): String = throw java.io.IOException("Select an online AI engine for $target")
             }
-            val engine = onlineTranslator(fallback) ?: fallback
+            val engine = onlineTranslator(fallback, style, data) ?: fallback
             val wrapped = if (target == "ar") com.couchsubs.mobile.translation.PackFirstTranslator(engine) { text ->
+                // [data] and [style] belong to THIS chain: the corrections can only be the ones of its own style.
                 val allowStreet = com.couchsubs.mobile.translation.TranslationStyle.allowsStreet(playedGame)
-                val fromCorrections = if (allowStreet || settings.translationStyle == com.couchsubs.mobile.translation.TranslationStyle.CLEAN) {
-                    arabicCorrections[com.couchsubs.mobile.core.PackKey.canon(text)]?.let { com.couchsubs.mobile.core.PackMatch(it) }
+                val fromCorrections = if (allowStreet || style == com.couchsubs.mobile.translation.TranslationStyle.CLEAN) {
+                    data.corrections[com.couchsubs.mobile.core.PackKey.canon(text)]?.let { com.couchsubs.mobile.core.PackMatch(it) }
                 } else null
                 val rawMatch = fromCorrections ?: if (settings.packsEnabled) packs?.let { PackLookup.match(it, text) } else null
                 rawMatch?.let { match ->
@@ -1444,7 +1491,11 @@ class TranslationService : Service() {
             com.couchsubs.mobile.translation.AccessGatedTranslator(wrapped, ::isAccessAllowed) { stopForInactiveAccess() }
         }
 
-    private fun onlineTranslator(free: TextTranslator): TextTranslator? {
+    private fun onlineTranslator(
+        free: TextTranslator,
+        style: com.couchsubs.mobile.translation.TranslationStyle,
+        data: com.couchsubs.mobile.translation.ArabicStyleData,
+    ): TextTranslator? {
         val engine = settings.engine
         if (engine == EngineChoice.SERVER) {
             val model = com.couchsubs.mobile.translation.TargamgiProxy.MODEL
@@ -1453,14 +1504,14 @@ class TranslationService : Service() {
             // (the account's token and device id instead of the build-time app token).
             return AiTranslator(
                 AiProvider.GEMINI, "", model, free,
-                cache = styledCache(AiTranslator.proxyEngineId(model)),
+                cache = styledCache(AiTranslator.proxyEngineId(model), style),
                 playedGame = { PlayedGame.sense.current?.name },
                 instruction = { settings.aiInstruction },
                 target = settings.translationLanguage,
-                slang = arabicSlang,
+                slang = data.glossary,
                 proxyUrl = com.couchsubs.mobile.translation.TargamgiGate.BASE_URL,
-                arabicPrompt = arabicPrompt,
-                corrections = arabicCorrections,
+                arabicPrompt = data.prompt,
+                corrections = data.corrections,
                 gate = com.couchsubs.mobile.translation.TargamgiGate.Session(
                     deviceId = account.deviceId(),
                     token = account::accessTokenBlocking,
@@ -1474,9 +1525,9 @@ class TranslationService : Service() {
             // Yerel model: anahtar isteğe bağlıdır; adres ya da model geçersizse ücretsiz çeviri kullanılır.
             val server = settings.localAiServer ?: return null
             val model = AiModel(server.model, server.model)
-            return AiTranslator(AiProvider.LOCAL, settings.apiKey(engine).orEmpty(), model, free, cache = styledCache(server.engineId),
+            return AiTranslator(AiProvider.LOCAL, settings.apiKey(engine).orEmpty(), model, free, cache = styledCache(server.engineId, style),
                 playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction }, server = server,
-                target = settings.translationLanguage, slang = arabicSlang, arabicPrompt = arabicPrompt, corrections = arabicCorrections)
+                target = settings.translationLanguage, slang = data.glossary, arabicPrompt = data.prompt, corrections = data.corrections)
         }
         val key = settings.apiKey(engine)?.takeIf { it.isNotBlank() } ?: return null
         return when (engine) {
@@ -1492,10 +1543,10 @@ class TranslationService : Service() {
                 }
                 // Seçilen model (Ayarlar); dakikalık hakkı da modelin kendi sınırıdır (RequestBudget.shared).
                 val model = AiModel.selected(aiModels()[provider.id].orEmpty(), settings.aiModel(provider)) ?: return null
-                AiTranslator(provider, key, model, free, cache = styledCache(AiTranslator.engineId(provider, model)),
+                AiTranslator(provider, key, model, free, cache = styledCache(AiTranslator.engineId(provider, model), style),
                     // Kararlı oyun (GameSense.current), son eşleşen paket değil: tek satır adı başka oyuna geçirmez (#27).
                     playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction },
-                    target = settings.translationLanguage, slang = arabicSlang, arabicPrompt = arabicPrompt, corrections = arabicCorrections)
+                    target = settings.translationLanguage, slang = data.glossary, arabicPrompt = data.prompt, corrections = data.corrections)
             }
         }
     }
@@ -1506,17 +1557,14 @@ class TranslationService : Service() {
     private fun cache(engine: String) = TranslationCache.shared(File(filesDir, "Translations"), engine, target = settings.translationLanguage)
 
     /**
-     * Cache of an AI engine that writes in the chosen Arabic style: clean style has its own cache, so a line cached in street
-     * style never comes back in clean style. The free engine (raw output, cleaned afterwards by [wrapFree]) and DeepL (one
-     * wording whatever the style) keep [cache].
+     * Cache of an AI engine that writes in the given Arabic style: clean style has its own cache file, so a line cached in
+     * street style never comes back in clean style. The free engine (raw output, cleaned afterwards by the filter around the
+     * whole chain) and DeepL (one wording whatever the style) keep [cache].
      */
-    private fun styledCache(engine: String) = cache(
-        com.couchsubs.mobile.translation.TranslationStyle.cacheEngineId(engine, settings.translationLanguage, settings.translationStyle))
+    private fun styledCache(engine: String, style: com.couchsubs.mobile.translation.TranslationStyle) =
+        com.couchsubs.mobile.translation.TranslationStyle.cache(File(filesDir, "Translations"), engine, settings.translationLanguage, style)
 
     @Volatile private var glossaryInUse = Glossary.Empty
-    @Volatile private var arabicSlang: List<Pair<String, String>> = emptyList()
-    @Volatile private var arabicPrompt: String = com.couchsubs.mobile.translation.ArabicPrompt.TEXT
-    @Volatile private var arabicCorrections: Map<String, String> = emptyMap()
 
     /** Xbox hatasının ekrandaki anlatımı. */
     private fun describeXbox(kind: XboxError): String = getString(when (kind) {
@@ -1629,6 +1677,8 @@ class TranslationService : Service() {
         targetListener = null
         areasListener?.let(settings::removeListener)
         areasListener = null
+        styleSwitchListener?.let(settings::removeListener)
+        styleSwitchListener = null
         resetGamePhone()
         regionWatcher?.reset()
         regionWatcher = null

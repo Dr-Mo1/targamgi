@@ -314,19 +314,23 @@ object Services {
     /**
      * Okuma hattının paket kitaplığı: Arapça paketler APK yerine filesDir/secure-data klasöründen okunur (pack-gate).
      */
-    fun packLibrary(context: Context): GamePackLibrary {
+    fun packLibrary(context: Context, game: (() -> String?)? = null): GamePackLibrary {
+        // The pack of the style in force: the chosen style, or clean when the running game is not a GTA. Read again before every
+        // lookup (see GamePackLibrary.contentKey), so switching style or game during a session switches the pack too.
+        val styleInForce = { com.couchsubs.mobile.translation.TranslationStyle.effective(settings.translationStyle, game?.invoke()) }
         val bundled: () -> List<Pair<String, () -> ByteArray>> = {
             if (settings.translationLanguage == "ar") {
-                val file = SecureData.packFile(context, settings.translationStyle)
+                val file = SecureData.packFile(context, styleInForce())
                 if (file.isFile) listOf(file.name to { file.readBytes() }) else emptyList()
             } else {
-                val directory = com.couchsubs.mobile.translation.TranslationLanguage.packDirectory(settings.translationLanguage, settings.translationStyle)
+                val directory = com.couchsubs.mobile.translation.TranslationLanguage.packDirectory(settings.translationLanguage, styleInForce())
                 if (directory == null) emptyList() else (context.assets.list(directory) ?: emptyArray()).map { name ->
                     name to { context.assets.open("$directory/$name").use { s -> s.readBytes() } } }
             }
         }
         return GamePackLibrary(bundled, if (settings.translationLanguage == "tr") packStore.directory else null,
-            if (settings.translationLanguage == "tr") importedPacksDirectory else null).also { it.setDisabled(settings.disabledPacks) }
+            if (settings.translationLanguage == "tr") importedPacksDirectory else null,
+            contentKey = if (settings.translationLanguage == "ar") styleInForce else null).also { it.setDisabled(settings.disabledPacks) }
     }
 
     /** İçe aktarılan bir paket (Ayarlar › Oyun paketleri'ndeki liste). */

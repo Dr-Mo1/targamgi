@@ -9,6 +9,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,9 +55,20 @@ import com.couchsubs.mobile.account.RedeemProblem
 import com.couchsubs.mobile.account.RedeemReply
 import com.couchsubs.mobile.account.SecureData
 import com.couchsubs.mobile.account.SubTvAccount
+import com.couchsubs.mobile.account.SupportContact
 import com.couchsubs.mobile.update.UpdateController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * A day count as text, with the plural form of the language ("يوم واحد", "يومان", "3 أيام", "11 يومًا", "100 يوم"): the ONE place
+ * a number of days becomes words (plurals/days_count), so trial, plan, countdown and referral lines always agree.
+ */
+@Composable
+private fun daysText(days: Int): String {
+    val count = days.coerceAtLeast(0)
+    return LocalContext.current.resources.getQuantityString(R.plurals.days_count, count, count)
+}
 
 /** The status line of the card and of the settings tile. */
 @Composable
@@ -64,7 +77,7 @@ private fun statusLine(status: AccountStatus?): String {
     val nowMs = SubTvAccount.effectiveNowMs()
     return when (AccountRules.kind(status, nowMs)) {
         AccessKind.TRIAL_NOT_STARTED -> stringResource(R.string.account_status_trial_not_started)
-        AccessKind.TRIAL -> stringResource(R.string.account_status_trial, AccountRules.trialDaysLeft(status, nowMs))
+        AccessKind.TRIAL -> stringResource(R.string.account_status_trial, daysText(AccountRules.trialDaysLeft(status, nowMs)))
         AccessKind.SUBSCRIBED -> stringResource(R.string.account_status_subscribed, dateText(status.planUntil))
         AccessKind.PERMANENT -> stringResource(R.string.account_status_permanent)
         AccessKind.ENDED -> stringResource(R.string.account_status_ended)
@@ -92,6 +105,32 @@ private fun AccountNumberRow() {
     }
 }
 
+/**
+ * Two tappable rows to reach the owner: WhatsApp (wa.me with a message that carries the account number) and e-mail (the account
+ * number in the subject). Shown on the subscribe screen and in the account settings, so an expired user can always write.
+ */
+@Composable
+private fun ContactRows() {
+    val context = LocalContext.current
+    val number by SubTvAccount.accountNumber.collectAsState()
+    val shown = number?.takeIf { it.isNotBlank() }
+    val whatsappText = if (shown != null) stringResource(R.string.contact_message, shown) else stringResource(R.string.contact_message_no_number)
+    val subject = if (shown != null) stringResource(R.string.contact_email_subject, shown) else stringResource(R.string.contact_email_subject_no_number)
+    val unavailable = stringResource(R.string.contact_unavailable)
+    fun open(action: String, uri: String) {
+        val intent = Intent(action, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure { Toast.makeText(context, unavailable, Toast.LENGTH_LONG).show() }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        // The number and the address are Latin text inside Arabic: isolated so their characters keep their order.
+        RowItem(stringResource(R.string.contact_whatsapp), "⁨${SupportContact.WHATSAPP_DISPLAY}⁩",
+            onClick = { open(Intent.ACTION_VIEW, SupportContact.whatsappUrl(whatsappText)) })
+        HorizontalDivider(color = Tokens.Color.border)
+        RowItem(stringResource(R.string.contact_email), "⁨${SupportContact.EMAIL}⁩",
+            onClick = { open(Intent.ACTION_SENDTO, SupportContact.mailtoUri(subject, whatsappText)) })
+    }
+}
+
 /** Live 1-second ticking countdown for active trial or paid/code subscription; triggers refresh when hitting 0. */
 @Composable
 private fun RemainingCountdownLine(status: AccountStatus?) {
@@ -114,9 +153,10 @@ private fun RemainingCountdownLine(status: AccountStatus?) {
             delay(1_000L)
         }
     }
-    val clockText = String.format(java.util.Locale.US, "%02d:%02d:%02d", rem.hours, rem.minutes, rem.seconds)
+    val clockText = "\u2068" + String.format(java.util.Locale.US, "%02d:%02d:%02d", rem.hours, rem.minutes, rem.seconds) + "\u2069"
+    val days = daysText(rem.days)
     Text(
-        text = stringResource(R.string.account_countdown, rem.days, "\u2068$clockText\u2069"),
+        text = if (rem.days > 0) stringResource(R.string.account_countdown, days, clockText) else stringResource(R.string.account_countdown_clock, clockText),
         style = Tokens.Type.captionNumeric,
         color = Tokens.Color.accentText,
     )
@@ -216,7 +256,8 @@ fun AccountSettingsTile() {
         RemainingCountdownLine(status)
         AccountNumberRow()
         val refCount = status?.referralCount ?: 0
-        Text(stringResource(R.string.referral_progress, refCount), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+        Text(stringResource(R.string.referral_progress, refCount, daysText(AccountRules.REFERRAL_TIER1_DAYS), daysText(AccountRules.REFERRAL_TIER2_DAYS)),
+            style = Tokens.Type.caption, color = Tokens.Color.secondary)
         if (!number.isNullOrBlank()) {
             SecondaryButton(stringResource(R.string.referral_share_button)) {
                 val shareMsg = context.getString(R.string.referral_share_text, number)
@@ -224,6 +265,7 @@ fun AccountSettingsTile() {
                 runCatching { context.startActivity(Intent.createChooser(send, null)) }
             }
         }
+        ContactRows()
         RedeemCodeBox()
     }
 }
@@ -254,19 +296,13 @@ fun SubscribeScreen() {
         if (plans.isNotEmpty()) Tile(Modifier.fillMaxWidth()) {
             TileLabel(stringResource(R.string.subscribe_plans))
             for (plan in plans) {
-                Text(stringResource(R.string.subscribe_plan_line, plan.name, AccountRules.priceText(plan.priceEgp), plan.durationDays),
+                Text(stringResource(R.string.subscribe_plan_line, plan.name, AccountRules.priceText(plan.priceEgp), daysText(plan.durationDays)),
                     style = Tokens.Type.headline, color = Tokens.Color.text)
             }
         }
         Tile(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.subscribe_contact_line), style = Tokens.Type.headline, color = Tokens.Color.text)
-            val contact = stringResource(R.string.subscribe_contact)
-            val shownContact = if (contact.equals("TODO_CONTACT", ignoreCase = true)) {
-                stringResource(R.string.subscribe_contact_pending)
-            } else {
-                contact
-            }
-            Text(shownContact, style = Tokens.Type.title, color = Tokens.Color.accentText)
+            ContactRows()
             AccountNumberRow()
         }
         Tile(Modifier.fillMaxWidth()) { RedeemCodeBox() }

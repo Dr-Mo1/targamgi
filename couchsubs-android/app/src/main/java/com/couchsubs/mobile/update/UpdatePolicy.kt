@@ -251,7 +251,8 @@ object UpdatePolicy {
 }
 
 object UpdateDownload {
-    private const val USER_AGENT = "Targamgi-Android"
+    /** The app's own agent (see [AppUserAgent]): update.json on dl.subtv.app and the APK download both go through [open]. */
+    private const val USER_AGENT = com.couchsubs.mobile.translation.AppUserAgent.VALUE
 
     /** GitHub answers release asset URLs with a redirect to objects.githubusercontent.com; HttpURLConnection follows it (https to https). */
     private fun open(url: String, timeoutMs: Int): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {

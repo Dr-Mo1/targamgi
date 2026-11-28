@@ -94,6 +94,10 @@ object AccountRules {
     const val REFRESH_MARGIN_MS = 120_000L
     private const val DAY_MS = 86_400_000L
 
+    /** What the invite rewards are worth in days (shown in the referral line; the server grants them). */
+    const val REFERRAL_TIER1_DAYS = 7
+    const val REFERRAL_TIER2_DAYS = 15
+
     fun needsRefresh(expiresAtMs: Long, nowMs: Long): Boolean = expiresAtMs - nowMs < REFRESH_MARGIN_MS
 
     /** Offline snapshots of non-permanent plans require at least one live server check per 24 hours. */

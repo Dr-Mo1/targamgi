@@ -975,12 +975,22 @@
     <!-- 1.0.48 SubTV: account, free trial and subscription (begin) -->
     <string name="account_title">حسابك</string>
     <string name="account_loading">جارٍ تجهيز حسابك…</string>
-    <string name="account_status_trial">تجربة مجانية: الأيام المتبقية %1$d</string>
+    <!-- 1.0.53: one plurals resource for every day count (trial, plan, countdown, referral rewards): the Arabic number agreement is decided here only -->
+    <plurals name="days_count">
+        <item quantity="zero">لا أيام</item>
+        <item quantity="one">يوم واحد</item>
+        <item quantity="two">يومان</item>
+        <item quantity="few">%d أيام</item>
+        <item quantity="many">%d يومًا</item>
+        <item quantity="other">%d يوم</item>
+    </plurals>
+    <string name="account_status_trial">تجربة مجانية — المتبقي: %1$s</string>
     <string name="account_status_trial_not_started">لم تبدأ التجربة بعد، وستبدأ مع أول ترجمة</string>
     <string name="account_status_subscribed">مشترك حتى %1$s</string>
     <string name="account_status_permanent">اشتراك دائم</string>
     <string name="account_status_ended">انتهت التجربة</string>
-    <string name="account_countdown">الوقت المتبقي: %1$d يوم · %2$s</string>
+    <string name="account_countdown">الوقت المتبقي: %1$s · %2$s</string>
+    <string name="account_countdown_clock">الوقت المتبقي: %1$s</string>
     <string name="integrity_blocked_title">نسخة غير رسمية</string>
     <string name="integrity_blocked_body">تعذّر التحقق من سلامة هذا الإصدار. يُرجى تثبيت النسخة الرسمية من التطبيق.</string>
     <string name="account_number">رقم حسابك: %1$s</string>
@@ -995,10 +1005,17 @@
     <string name="subscribe_title">الاشتراك</string>
     <string name="subscribe_body">انتهت التجربة أو الاشتراك، وستتوقف الترجمة حتى تشترك.</string>
     <string name="subscribe_plans">الباقات</string>
-    <string name="subscribe_plan_line">%1$s · %2$s جنيهًا · %3$d يومًا</string>
+    <string name="subscribe_plan_line">%1$s · %2$s ج.م · %3$s</string>
     <string name="subscribe_contact_line">للاشتراك تواصل معنا</string>
-    <string name="subscribe_contact">TODO_CONTACT</string>
-    <string name="subscribe_contact_pending">ستُضاف وسيلة التواصل قريبًا — يمكنك إدخال رمز التفعيل أدناه.</string>
+    <!-- 1.0.53: contact rows (subscribe screen and account settings); the number and the address are constants in SupportContact -->
+    <string name="contact_title">تواصل معنا</string>
+    <string name="contact_whatsapp">واتساب</string>
+    <string name="contact_email">البريد الإلكتروني</string>
+    <string name="contact_message">مرحبًا، أودّ الاشتراك في SubTV. رقم الحساب: %1$s</string>
+    <string name="contact_message_no_number">مرحبًا، أودّ الاشتراك في SubTV.</string>
+    <string name="contact_email_subject">اشتراك SubTV — رقم الحساب: %1$s</string>
+    <string name="contact_email_subject_no_number">اشتراك SubTV</string>
+    <string name="contact_unavailable">لا يوجد تطبيق على هذا الهاتف يفتح هذا الرابط.</string>
     <string name="subscribe_retry">حاول مرة أخرى</string>
     <string name="subscribe_still_ended">لا يوجد اشتراك مفعّل بعد. عند التواصل معنا أرسل رقم حسابك.</string>
     <string name="redeem_title">لدي رمز تفعيل أو دعوة</string>
@@ -1042,7 +1059,7 @@
     <string name="supported_games_subtitle">جي تي إيه 6 (%1$d سطرًا) + قائمة الألعاب الكاملة</string>
     <string name="supported_games_all_note">تعمل حزمة جي تي إيه 6 فورًا (فصحى وعامية)، بينما تُترجم جميع الألعاب الأخرى لحظيًا بالفصحى السينمائية النظيفة.</string>
     <string name="referral_share_button">دعوة صديق (اكسب أيامًا مجانية)</string>
-    <string name="referral_progress">الدعوات الناجحة: %1$d (10 دعوات = أسبوع مجاني · 20 دعوة = +15 يومًا)</string>
+    <string name="referral_progress">الدعوات الناجحة: %1$d (مكافأة 10 دعوات: %2$s · مكافأة 20 دعوة: %3$s)</string>
     <string name="referral_share_text">جرّب تطبيق تَرْجَمْجِي (SubTV) لترجمة ألعاب البلايستيشن فوريًا إلى العربية على التلفزيون أو الهاتف:&#10;https://dl.subtv.app/SubTV.apk&#10;استخدم رمز دعوتي داخل التطبيق: %1$s</string>
     <string name="referral_redeem_success">تم احتساب رمز الدعوة بنجاح ✓</string>
     <!-- 1.0.51 SubTV: supported games list + friend referrals (end) -->

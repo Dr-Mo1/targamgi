@@ -39,7 +39,23 @@ enum class TranslationStyle(val id: String) {
 
         fun effective(chosen: TranslationStyle, gameName: String?): TranslationStyle =
             if (chosen == STREET && !allowsStreet(gameName)) CLEAN else chosen
+
+        /** True when the output must go through the profanity filter: clean style chosen, or a game where street Arabic is not allowed. */
+        fun mustBeClean(chosen: TranslationStyle, gameName: String?): Boolean = effective(chosen, gameName) == CLEAN
+
+        /**
+         * The persistent cache of an AI engine for [style]. Street and clean never share a file (see [cacheEngineId]), so a line
+         * translated in one style can not be read back in the other, not even after a restart.
+         */
+        fun cache(directory: File, engine: String, target: String, style: TranslationStyle): TranslationCache =
+            TranslationCache.shared(directory, cacheEngineId(engine, target, style), target = target)
     }
+}
+
+/** The phone-chat memory of "translate the screen" belongs to one target, engine and style: another style starts a new memory. */
+object ScreenMemoryKey {
+    fun of(target: String, engine: String, style: TranslationStyle, localEngineId: String?): String =
+        "$target|$engine|${style.id}|$localEngineId"
 }
 
 /**

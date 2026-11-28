@@ -965,12 +965,18 @@
     <!-- 1.0.48 SubTV: account, free trial and subscription (begin) -->
     <string name="account_title">Your account</string>
     <string name="account_loading">Setting up your account…</string>
-    <string name="account_status_trial">Free trial: %1$d days left</string>
+    <!-- 1.0.53: one plurals resource for every day count (trial, plan, countdown, referral rewards) -->
+    <plurals name="days_count">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="account_status_trial">Free trial: %1$s left</string>
     <string name="account_status_trial_not_started">Your free trial has not started yet; it starts with your first translation</string>
     <string name="account_status_subscribed">Subscribed until %1$s</string>
     <string name="account_status_permanent">Permanent</string>
     <string name="account_status_ended">Your trial has ended</string>
-    <string name="account_countdown">Time left: %1$d d · %2$s</string>
+    <string name="account_countdown">Time left: %1$s · %2$s</string>
+    <string name="account_countdown_clock">Time left: %1$s</string>
     <string name="integrity_blocked_title">Unofficial build</string>
     <string name="integrity_blocked_body">Could not verify this build. Please install the official app.</string>
     <string name="account_number">Your account number: %1$s</string>
@@ -985,10 +991,17 @@
     <string name="subscribe_title">Subscription</string>
     <string name="subscribe_body">Your trial or subscription has ended, and translation is paused until you subscribe.</string>
     <string name="subscribe_plans">Plans</string>
-    <string name="subscribe_plan_line">%1$s · %2$s EGP · %3$d days</string>
+    <string name="subscribe_plan_line">%1$s · %2$s EGP · %3$s</string>
     <string name="subscribe_contact_line">To subscribe, contact us</string>
-    <string name="subscribe_contact">TODO_CONTACT</string>
-    <string name="subscribe_contact_pending">Contact link coming soon — you can activate a code below.</string>
+    <!-- 1.0.53: contact rows (subscribe screen and account settings) -->
+    <string name="contact_title">Contact us</string>
+    <string name="contact_whatsapp">WhatsApp</string>
+    <string name="contact_email">Email</string>
+    <string name="contact_message">Hello, I would like to subscribe to SubTV. Account number: %1$s</string>
+    <string name="contact_message_no_number">Hello, I would like to subscribe to SubTV.</string>
+    <string name="contact_email_subject">SubTV subscription — account number: %1$s</string>
+    <string name="contact_email_subject_no_number">SubTV subscription</string>
+    <string name="contact_unavailable">No app on this phone can open this link.</string>
     <string name="subscribe_retry">Try again</string>
     <string name="subscribe_still_ended">No active subscription yet. When you contact us, send your account number.</string>
     <string name="redeem_title">I have a code or invite</string>
@@ -1032,7 +1045,7 @@
     <string name="supported_games_subtitle">GTA 6 (%1$d lines) + full games list</string>
     <string name="supported_games_all_note">GTA 6 packs translate instantly (MSA &amp; dialect), while all other games translate live in clean cinema Arabic.</string>
     <string name="referral_share_button">Invite a friend (earn free days)</string>
-    <string name="referral_progress">Successful invites: %1$d (10 invites = +7 days · 20 invites = +15 days)</string>
+    <string name="referral_progress">Successful invites: %1$d (reward for 10 invites: %2$s · for 20 invites: %3$s)</string>
     <string name="referral_share_text">Try SubTV for instant Arabic subtitles on your PlayStation TV or phone:&#10;https://dl.subtv.app/SubTV.apk&#10;Enter my invite code in the app: %1$s</string>
     <string name="referral_redeem_success">Invite code applied ✓</string>
     <!-- 1.0.51 SubTV: supported games list + friend referrals (end) -->

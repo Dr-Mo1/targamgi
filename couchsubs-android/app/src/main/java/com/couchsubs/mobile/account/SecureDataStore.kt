@@ -44,6 +44,7 @@ fun interface BinaryHttp {
                 connection.readTimeout = timeoutMs
                 connection.useCaches = false
                 connection.setRequestProperty("Cache-Control", "no-store")
+                connection.setRequestProperty("User-Agent", com.couchsubs.mobile.translation.AppUserAgent.VALUE)
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 val status = connection.responseCode
                 val stream = if (status >= 400) connection.errorStream else connection.inputStream

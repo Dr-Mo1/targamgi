@@ -261,12 +261,45 @@ object ArabicProfanityFilter {
     }
 }
 
-/** Wraps a [TextTranslator] (such as FREE ML Kit) to filter crude Arabic words in clean style. */
-class CleanArabicTranslator(private val delegate: TextTranslator) : TextTranslator {
+/**
+ * Wraps a [TextTranslator] to filter crude Arabic words whenever [active] says so (asked on every call, so a style switch
+ * or a game change takes effect at once). The service puts it around the WHOLE chain (pack, corrections, cache, free
+ * engine, DeepL, AI), so nothing reaches the screen unfiltered in clean style.
+ */
+class CleanArabicTranslator(private val delegate: TextTranslator, private val active: () -> Boolean = { true }) : TextTranslator {
     override val translationLanguage: String get() = delegate.translationLanguage
     override val translatesTogether: Boolean get() = delegate.translatesTogether
     override fun noteSpeaker(name: String) = delegate.noteSpeaker(name)
-    override fun translate(text: String): String = ArabicProfanityFilter.clean(delegate.translate(text))
+    override fun translate(text: String): String = delegate.translate(text).let { if (active()) ArabicProfanityFilter.clean(it) else it }
     override fun translateAll(texts: List<String>): List<String> =
-        delegate.translateAll(texts).map(ArabicProfanityFilter::clean)
+        delegate.translateAll(texts).let { out -> if (active()) out.map(ArabicProfanityFilter::clean) else out }
+}
+
+/**
+ * Builds the translator chain for the style in force and builds it again the moment that style changes (the user switches
+ * in Settings during a session, or the game turns out not to be a GTA). Each chain owns its cache, prompt, glossary,
+ * corrections and context lines, so nothing translated in one style can be served from the other.
+ */
+class StyleSwitchingTranslator(
+    private val styleInForce: () -> TranslationStyle,
+    private val build: (TranslationStyle) -> TextTranslator,
+) : TextTranslator {
+    private class Built(val style: TranslationStyle, val translator: TextTranslator)
+
+    @Volatile private var built: Built? = null
+
+    private fun current(): TextTranslator {
+        val style = styleInForce()
+        built?.let { if (it.style == style) return it.translator }
+        synchronized(this) {
+            built?.let { if (it.style == style) return it.translator }
+            return Built(style, build(style)).also { built = it }.translator
+        }
+    }
+
+    override val translationLanguage: String get() = current().translationLanguage
+    override val translatesTogether: Boolean get() = current().translatesTogether
+    override fun noteSpeaker(name: String) = current().noteSpeaker(name)
+    override fun translate(text: String): String = current().translate(text)
+    override fun translateAll(texts: List<String>): List<String> = current().translateAll(texts)
 }

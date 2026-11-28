@@ -224,6 +224,14 @@ object KeyCheck {
     }
 }
 
+/**
+ * The User-Agent every request of the app to its own hosts sends. Cloudflare Bot Fight Mode on subtv.app / dl.subtv.app answers
+ * 403 to the default Java/Dalvik agent, so no request may go out without it (update.json, the APK, and any future own host).
+ */
+object AppUserAgent {
+    const val VALUE = "Targamgi-Android"
+}
+
 /** Basit HTTP: gövde gönderir, durum kodu ve yanıt gövdesi döner (testlerde sahtesi verilir). */
 fun interface Http {
     fun send(method: String, url: String, headers: Map<String, String>, body: String?, timeoutMs: Int): Pair<Int, String>
@@ -235,6 +243,7 @@ fun interface Http {
                 connection.requestMethod = method
                 connection.connectTimeout = timeoutMs
                 connection.readTimeout = timeoutMs
+                connection.setRequestProperty("User-Agent", AppUserAgent.VALUE)
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 if (body != null) {
                     connection.doOutput = true

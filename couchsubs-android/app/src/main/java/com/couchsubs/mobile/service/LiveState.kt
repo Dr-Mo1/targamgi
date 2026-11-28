@@ -86,6 +86,14 @@ data class LiveStatus(
     fun withStreaming(streaming: Boolean): LiveStatus =
         if (streaming) copy(streaming = true) else copy(streaming = false, framesSince = null, subtitleOffTip = false)
 
+    /**
+     * Every translation the phone screen and the home list still hold is dropped (the counters stay): used when the Arabic style
+     * in force changes, so a line translated in the old style is not left on the screen of the new one.
+     */
+    fun withoutShownLines(): LiveStatus =
+        copy(recent = emptyList(), current = "", previous = "", regions = emptyList(), screen = emptyList(),
+            screenState = ScreenState.IDLE, packInUse = null)
+
     fun phoneEvent(event: com.couchsubs.mobile.core.SubtitleEvent): LiveStatus = when (event) {
         is com.couchsubs.mobile.core.SubtitleEvent.Subtitle ->
             copy(current = event.text, previous = if (event.replaces || current.isEmpty()) previous else current)
