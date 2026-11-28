@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Targamgi launcher mark: the approved t2 amber ت with rhombus dots (design/logo-v3/t2/t2-symbol.svg, viewBox 256).
+     The group bakes scale 0.39 and a translate that puts the mark's smallest enclosing circle (r = 32.9 dp) on the canvas
+     centre, so it stays inside the 66 dp adaptive-icon safe zone under any mask. Also the monochrome layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="3.44"
+        android:translateY="4.04"
+        android:scaleX="0.39"
+        android:scaleY="0.39">
+        <path
+            android:fillColor="#ffb627"
+            android:pathData="M204 88V148A52 52 0 0 1 152 200H104A52 52 0 0 1 52 148V124L80 132V148A24 24 0 0 0 104 172H152A24 24 0 0 0 176 148V100Z" />
+        <path
+            android:fillColor="#ffb627"
+            android:pathData="M106 47L123 64L106 81L89 64Z" />
+        <path
+            android:fillColor="#ffb627"
+            android:pathData="M150 47L167 64L150 81L133 64Z" />
+    </group>
+</vector>
