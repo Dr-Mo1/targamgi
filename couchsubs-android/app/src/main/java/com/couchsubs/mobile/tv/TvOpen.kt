@@ -42,6 +42,14 @@ enum class TvOpenProblem {
         fun openOnTv(brand: TvBrand): Int =
             if (brand == TvBrand.ANDROID_TV) R.string.tv_open_on_tv_android else R.string.tv_open_on_tv_app_list
 
+        /**
+         * The TV was saved at an address outside this phone's /24 network: the phone moved to another Wi-Fi (DocMo,
+         * 29 Kas: the card gave no reason). ponytail: assumes /24 home networks like [com.couchsubs.mobile.remoteplay.ConsoleDiscovery.subnetAddresses].
+         */
+        fun otherNetwork(tvHost: String, phoneAddress: String?): Boolean =
+            phoneAddress != null && com.couchsubs.mobile.remoteplay.ConsoleDiscovery.isPrivate(tvHost) &&
+                tvHost.substringBeforeLast('.') != phoneAddress.substringBeforeLast('.')
+
         /** Otomatik açmanın neden olmadığı (bilinmiyorsa null). */
         fun reason(problem: TvOpenProblem?): Int? = when (problem) {
             null -> null

@@ -704,6 +704,7 @@
     <string name="tv_open_on_tv_android">If the translation app didn\'t open on the TV by itself, open it on the TV: on Android TV it\'s under Apps.</string>
     <string name="tv_open_on_tv_app_list">If the translation app didn\'t open on the TV by itself, open it on the TV: it\'s in the TV\'s app list.</string>
     <string name="tv_open_unreachable">Turn on the TV and connect it to the same network as this device.</string>
+    <string name="tv_open_other_network">The phone and the TV are not on the same Wi-Fi network. Connect the phone to the TV\'s network, then tap “Try opening automatically”.</string>
     <string name="tv_open_not_paired">Couldn\'t open it automatically: this device has no permission from the TV yet. Connect the TV again and allow it on the TV.</string>
     <string name="tv_open_debug_off">Turn on the TV and enable network debugging in Developer options.</string>
     <string name="tv_open_debug_not_approved">Couldn\'t open it automatically: the TV hasn\'t allowed debugging from this device. Reinstall the TV app and allow it on the TV.</string>

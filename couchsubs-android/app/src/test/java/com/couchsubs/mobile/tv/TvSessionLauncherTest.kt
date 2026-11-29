@@ -214,4 +214,13 @@ class TvSessionLauncherTest {
         assertFalse(com.couchsubs.mobile.tv.samsung.SamsungInstaller.sdbLaunched("app_id[CouchSubsT.CouchSubs] launch failed"))
         assertEquals(com.couchsubs.mobile.R.string.tv_open_not_opened, TvOpenProblem.reason(TvOpenProblem.NOT_OPENED))
     }
+
+    /** DocMo 29 Kas: the phone had moved to another Wi-Fi and the TV card gave no reason. */
+    @Test
+    fun aTvOutsideThePhoneNetworkIsNamed() {
+        assertTrue(TvOpenProblem.otherNetwork("192.168.0.20", "192.168.1.12"))
+        assertFalse(TvOpenProblem.otherNetwork("192.168.1.20", "192.168.1.12"))
+        assertFalse(TvOpenProblem.otherNetwork("192.168.0.20", null)) // no Wi-Fi address: say nothing new
+        assertFalse(TvOpenProblem.otherNetwork("lgwebostv.local", "192.168.1.12"))
+    }
 }
