@@ -66,8 +66,9 @@ class UiLanguageTest {
 
     @Test fun arabicUiHasNoLatinLabels() {
         // "SubTV" is the product name (1.0.48). The WhatsApp number and the support address are constants in SupportContact, not text.
+        // "Host PC IP" is the field's name as the Samsung TV itself prints it (1.0.56 live checklist).
         val offenders = strings("values").filterValues { value ->
-            val copy = address.replace(placeholder.replace(value, ""), "").replace("DrMo", "").replace("SubTV", "")
+            val copy = address.replace(placeholder.replace(value, ""), "").replace("DrMo", "").replace("SubTV", "").replace("Host PC IP", "")
             copy.any { it.isLetter() && Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
         }.keys + plurals("values").filterValues { forms ->
             forms.values.any { value -> placeholder.replace(value.replace("%d", ""), "").any { it.isLetter() && Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN } }

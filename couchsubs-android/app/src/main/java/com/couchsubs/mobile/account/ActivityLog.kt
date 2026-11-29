@@ -372,7 +372,8 @@ object ActivityLog {
         val info = ActivityDeviceInfo(
             deviceId = SubTvAccount.deviceId(),
             appVersion = BuildConfig.VERSION_NAME,
-            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            // 32-bit or 64-bit device: the owner reads it next to the model (server keeps up to 128 characters, no character limit).
+            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim() + if (Build.SUPPORTED_64_BIT_ABIS.isEmpty()) " · 32-bit" else " · 64-bit",
             androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
         )
         val queue = ActivityQueue(File(app.filesDir, QUEUE_FILE))

@@ -9,6 +9,9 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.http.SslError
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.couchsubs.mobile.core.Log
@@ -59,6 +62,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.couchsubs.mobile.BuildConfig
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
@@ -197,6 +203,24 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
     // Ekrandan çıkılırsa bekleyen giriş bırakılır (kurulum iş parçacığı giriş hatasıyla biter).
     DisposableEffect(Unit) { onDispose { login?.close() } }
 
+    // Live checklist: the chosen TV is asked (8001) every 3 s while this screen is on show and no install runs. The loop stops when
+    // the screen leaves, the app goes to the background, the address changes (then it starts again) or an install starts.
+    var live by remember { mutableStateOf<SamsungTvInfo?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(host, working) {
+        if (working) return@LaunchedEffect
+        live = null
+        val address = host.trim()
+        if (address.isEmpty()) return@LaunchedEffect
+        delay(400) // typing an address restarts this effect; only the finished address is asked
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                live = withContext(Dispatchers.IO) { SamsungTvInfo.fetch(address) }
+                delay(3000)
+            }
+        }
+    }
+
     fun install() {
         val target = host.trim()
         state = InstallState.Working(InstallStep.CONNECTING)
@@ -288,13 +312,22 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
         }
         if (manual) TvAddressField(host, { host = it.trim() }, phoneIp)
 
+        // Live checklist: the phone's address in large type, then what the TV tells us (developerState: ✓ only for "on with this address").
+        val developerOk = developerState(live, phoneIp)?.second == true
         Tile(Modifier.fillMaxWidth()) {
+            TileLabel(stringResource(R.string.tvinstall_live_ip_label))
+            Text(phoneIp ?: stringResource(R.string.tvinstall_phone_ip_unknown), style = Tokens.Type.display, color = Tokens.Color.accentText)
+            ChecklistRow(live != null, stringResource(R.string.tvinstall_live_found))
+            ChecklistRow(developerOk, stringResource(R.string.tvinstall_live_dev))
+        }
+        if (!developerOk) Tile(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.tvinstall_steps_title), style = Tokens.Type.headline, color = Tokens.Color.text)
             Text(stringResource(R.string.tvinstall_step1), style = Tokens.Type.body, color = Tokens.Color.secondary)
             Text(stringResource(R.string.tvinstall_step2), style = Tokens.Type.body, color = Tokens.Color.secondary)
             Text(stringResource(R.string.tvinstall_step3), style = Tokens.Type.body, color = Tokens.Color.secondary)
             Text(phoneIp ?: stringResource(R.string.tvinstall_phone_ip_unknown), style = Tokens.Type.title, color = Tokens.Color.accentText)
             Text(stringResource(R.string.tvinstall_step4), style = Tokens.Type.body, color = Tokens.Color.secondary)
+            Text(stringResource(R.string.tvinstall_live_restart), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         }
         Text(stringResource(R.string.tvinstall_signin_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
 
@@ -320,6 +353,16 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
                 GhostButton(stringResource(R.string.tvinstall_share_log)) { shareLog(context, logFile) }
             }
         }
+        NeedHelpButton(stringResource(R.string.help_step_tv, brandName(TvBrand.SAMSUNG)), (state as? InstallState.Failed)?.let { failureText(it, phoneIp) })
+    }
+}
+
+/** One live checklist row: ✓ once true, "…" while still waiting. */
+@Composable
+private fun ChecklistRow(done: Boolean, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+        Text(if (done) "✓" else "…", style = Tokens.Type.headline, color = if (done) Tokens.Color.success else Tokens.Color.secondary)
+        Text(text, style = Tokens.Type.body, color = Tokens.Color.text)
     }
 }
 
@@ -580,6 +623,23 @@ internal fun phoneAddress(context: Context): String? = try {
         )
     }
     phoneIpv4Address(networks)
+} catch (error: Exception) {
+    null
+}
+
+/**
+ * The Wi-Fi frequency in MHz (2.4 GHz is 2400-2500, 5 GHz is 4900 and up), or null when unknown. No new permission: Android 12+
+ * reads it from the active network's WifiInfo, older versions from WifiManager (needs only the ACCESS_WIFI_STATE the app has).
+ */
+internal fun wifiFrequencyMhz(context: Context): Int? = try {
+    val frequency = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        (connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.transportInfo as? WifiInfo)?.frequency
+    } else {
+        @Suppress("DEPRECATION")
+        context.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.frequency
+    }
+    frequency?.takeIf { it > 0 }
 } catch (error: Exception) {
     null
 }

@@ -239,6 +239,9 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                 GhostButton(stringResource(R.string.tvinstall_share_log)) { shareLog(context, logFile) }
             }
         }
+        NeedHelpButton(stringResource(R.string.help_step_tv, brandName(TvBrand.ANDROID_TV)), (state as? AndroidState.Failed)?.let {
+            if (AdbMode.offersWireless(wireless, it.error)) stringResource(R.string.tvinstall_android_err_legacy_closed) else androidFailureText(it)
+        })
     }
 }
 

@@ -3,12 +3,14 @@
 // hesap; PsnLoginScreen.kt) → PS5 eşleme → altyazı nerede. Uygulamada hesap yoktur.
 package com.couchsubs.mobile.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.account.SubTvAccount
+import com.couchsubs.mobile.account.SupportContact
 import com.couchsubs.mobile.remoteplay.ConsoleDiscovery
 import com.couchsubs.mobile.remoteplay.ConsoleInfo
 import com.couchsubs.mobile.remoteplay.Registration
@@ -65,6 +71,24 @@ internal fun SkipAction(onSkip: (() -> Unit)?) {
     if (onSkip != null) GhostButton(stringResource(R.string.skip_for_now), onClick = onSkip)
 }
 
+/**
+ * «أحتاج مساعدة»: opens WhatsApp to the support number (SupportContact) with the message already typed: the step, this phone,
+ * the account number when the app has it, and the problem text shown on the screen (flattened and cut at 300 characters).
+ */
+@Composable
+internal fun NeedHelpButton(step: String, problem: String?) {
+    val context = LocalContext.current
+    val number by SubTvAccount.accountNumber.collectAsState()
+    val message = listOfNotNull(
+        stringResource(R.string.help_message),
+        step,
+        stringResource(R.string.help_phone, "${Build.MANUFACTURER} ${Build.MODEL}".trim()),
+        number?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.help_account, it) },
+        problem?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.help_problem, it.replace(Regex("\\s+"), " ").take(300)) },
+    ).joinToString("\n")
+    GhostButton(stringResource(R.string.help_button)) { open(context, SupportContact.whatsappUrl(message)) }
+}
+
 @Composable
 fun InfoDialog(title: String, body: String, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, containerColor = Tokens.Color.surface2,
@@ -75,7 +99,9 @@ fun InfoDialog(title: String, body: String, onDismiss: () -> Unit) {
 
 @Composable
 fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDone: () -> Unit) {
+    val context = LocalContext.current
     val settings = Services.settings
+    val wifiMhz = remember { wifiFrequencyMhz(context) }
     var consoles by remember { mutableStateOf<List<ConsoleInfo>?>(null) }
     var host by remember { mutableStateOf(settings.console?.host ?: "") }
     var code by remember { mutableStateOf("") }
@@ -122,6 +148,8 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
         }
     }) {
         Heading(stringResource(R.string.pair_title), step = stringResource(R.string.setup_step, 2))
+        // 2.4 GHz Wi-Fi is crowded and slow: the video from the PS5 arrives late and so do the subtitles.
+        if (wifiMhz != null && wifiMhz in 2400..2500) NoteTile(stringResource(R.string.pair_wifi_24ghz))
         Text(
             stringResource(R.string.pair_body),
             style = Tokens.Type.body.copy(
@@ -159,6 +187,7 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
         }
         problem?.let { NoteTile(stringResource(R.string.pair_failed, it)) }
         if (working) Text(stringResource(R.string.pair_working), style = Tokens.Type.body, color = Tokens.Color.secondary)
+        NeedHelpButton(stringResource(R.string.help_step_pair), problem ?: stringResource(R.string.address_invalid).takeIf { addressError })
     }
 }
 
@@ -240,12 +269,11 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand) -> Unit)?
         Heading(stringResource(R.string.target_title), stringResource(R.string.target_body), if (firstRun) stringResource(R.string.setup_step, 3) else null)
         val phoneIp = remember { phoneAddress(context) }
         if (firstRun) {
-            TwoColumns(
-                { StatusTile(CouchIcons.Tv, stringResource(R.string.subtitle_place_tv_and_phone), stringResource(R.string.display_tv_note), it,
-                    onClick = { showTv = true; target = SubtitleTarget.BOTH }) },
-                { StatusTile(CouchIcons.Smartphone, stringResource(R.string.subtitle_place_phone_only), stringResource(R.string.display_phone_note), it,
-                    onClick = { show(DisplayChoice.PHONE) }) },
-            )
+            // Phone first and bigger (fastest, works at once); the TV needs a one-time setup, so it comes second and smaller.
+            TargetChoiceTile(CouchIcons.Smartphone, stringResource(R.string.first_phone_title), stringResource(R.string.first_phone_note),
+                primary = true) { show(DisplayChoice.PHONE) }
+            TargetChoiceTile(CouchIcons.Tv, stringResource(R.string.first_tv_title), stringResource(R.string.first_tv_note),
+                primary = false) { showTv = true; target = SubtitleTarget.BOTH }
         }
         if (!firstRun || showTv) DisplayChoice.entries.filter { it != DisplayChoice.PHONE }.forEach { choice ->
             if (choice == DisplayChoice.ANDROID_TV) TileLabel(stringResource(R.string.chooser_group_tv))
@@ -274,6 +302,20 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand) -> Unit)?
         // TV kurulumu bitti: her çeviride TV uygulaması kendiliğinden açılmaya çalışılır; açılmazsa TV'den açılır.
         if (onBack == null && target.showsOnTv && settings.installedTv != null)
             Text(stringResource(R.string.tv_open_wizard_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+    }
+}
+
+/** One choice on the first-run target screen: the primary one is the accent-bordered, larger tile. */
+@Composable
+private fun TargetChoiceTile(icon: ImageVector, title: String, note: String, primary: Boolean, onClick: () -> Unit) {
+    Tile(Modifier.fillMaxWidth(), style = if (primary) TileStyle.ACTIVE else TileStyle.NORMAL, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
+            TileIcon(icon, if (primary) Tokens.Color.accentText else Tokens.Color.secondary)
+            Column(Modifier.padding(vertical = if (primary) Tokens.Space.gap else Tokens.Space.hair), verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair)) {
+                Text(title, style = if (primary) Tokens.Type.title else Tokens.Type.headline, color = Tokens.Color.text)
+                Text(note, style = Tokens.Type.caption, color = Tokens.Color.secondary)
+            }
+        }
     }
 }
 

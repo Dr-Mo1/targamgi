@@ -1050,4 +1050,22 @@
     <string name="referral_share_text">Try SubTV for instant Arabic subtitles on your PlayStation TV or phone:&#10;https://dl.subtv.app/SubTV.apk&#10;Enter my invite code in the app: %1$s</string>
     <string name="referral_redeem_success">Invite code applied ✓</string>
     <!-- 1.0.51 SubTV: supported games list + friend referrals (end) -->
+    <!-- 1.0.56 onboarding: phone first, 2.4 GHz warning, I need help, Samsung live checklist -->
+    <string name="first_phone_title">Show subtitles on this phone</string>
+    <string name="first_phone_note">Fastest, works right away</string>
+    <string name="first_tv_title">On the TV too</string>
+    <string name="first_tv_note">Needs a one-time setup on the TV</string>
+    <string name="pair_wifi_24ghz">Your phone is on a 2.4 GHz network, so subtitles may lag. If your home has a 5 GHz network, connect to it.</string>
+    <string name="help_button">I need help</string>
+    <string name="help_message">Hello, I need help setting up SubTV.</string>
+    <string name="help_step_pair">Step: PlayStation pairing</string>
+    <string name="help_step_tv">Step: TV app install (%1$s)</string>
+    <string name="help_phone">Phone: %1$s</string>
+    <string name="help_account">Account number: %1$s</string>
+    <string name="help_problem">Problem: %1$s</string>
+    <string name="tvinstall_live_ip_label">Type this number in the TV\'s Host PC IP field</string>
+    <string name="tvinstall_live_found">TV found on the network</string>
+    <string name="tvinstall_live_dev">Developer mode is on with this phone\'s address</string>
+    <string name="tvinstall_live_restart">After changing the setting, fully restart the TV: hold the remote\'s power button until the Samsung logo appears.</string>
+    <!-- 1.0.56 onboarding (end) -->
 </resources>

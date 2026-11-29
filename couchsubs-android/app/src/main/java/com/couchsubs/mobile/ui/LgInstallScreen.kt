@@ -219,6 +219,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                 GhostButton(stringResource(R.string.tvinstall_share_log)) { shareLog(context, logFile) }
             }
         }
+        NeedHelpButton(stringResource(R.string.help_step_tv, brandName(TvBrand.LG)), (state as? LgState.Failed)?.let { lgFailureText(it) })
     }
 }
 

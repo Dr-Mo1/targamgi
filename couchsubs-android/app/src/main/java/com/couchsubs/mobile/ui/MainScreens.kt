@@ -257,8 +257,8 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
             SecondaryButton(stringResource(R.string.reconnect)) { com.couchsubs.mobile.service.TranslationService.reconnect() }
         AnimatedNote(status.error)
         AccountBanners()
-        // TV'ye çevirirken telefon kilitlenebilir: pil kısıtlaması açıksa çeviri ekran kapanınca durabilir.
-        if (!status.demo && Services.settings.target.showsOnTv) BackgroundLimitNote()
+        // Telefon kilitlenebilir (TV'ye ya da telefona çevirirken): pil kısıtlaması açıksa çeviri ekran kapanınca durabilir.
+        if (!status.demo) BackgroundLimitNote()
         // TV uygulaması bağlı değil: CouchSubs TV'de nerede bulunur (markaya göre), otomatik açma neden olmadı ve
         // "Otomatik açmayı dene" (Windows, Mac ve iPhone ile aynı).
         if (!status.demo && Services.settings.target.showsOnTv && status.connectedTvs == 0)

@@ -1064,4 +1064,22 @@
     <string name="referral_share_text">جرّب تطبيق تَرْجَمْجِي (SubTV) لترجمة ألعاب البلايستيشن فوريًا إلى العربية على التلفزيون أو الهاتف:&#10;https://dl.subtv.app/SubTV.apk&#10;استخدم رمز دعوتي داخل التطبيق: %1$s</string>
     <string name="referral_redeem_success">تم احتساب رمز الدعوة بنجاح ✓</string>
     <!-- 1.0.51 SubTV: supported games list + friend referrals (end) -->
+    <!-- 1.0.56 onboarding: phone first, 2.4 GHz warning, I need help, Samsung live checklist -->
+    <string name="first_phone_title">اعرض الترجمة على هذا الهاتف</string>
+    <string name="first_phone_note">الأسرع، ويعمل فورًا</string>
+    <string name="first_tv_title">على التلفزيون أيضًا</string>
+    <string name="first_tv_note">يحتاج إعدادًا لمرة واحدة على التلفزيون</string>
+    <string name="pair_wifi_24ghz">هاتفك متصل بشبكة 2.4 جيجاهرتز، وقد تتأخر الترجمة. إن كانت في منزلك شبكة 5 جيجاهرتز فاتصل بها.</string>
+    <string name="help_button">أحتاج مساعدة</string>
+    <string name="help_message">مرحبًا، أحتاج مساعدة في إعداد ترجمجي.</string>
+    <string name="help_step_pair">الخطوة: ربط البلايستيشن</string>
+    <string name="help_step_tv">الخطوة: تثبيت تطبيق التلفزيون (%1$s)</string>
+    <string name="help_phone">الهاتف: %1$s</string>
+    <string name="help_account">رقم الحساب: %1$s</string>
+    <string name="help_problem">المشكلة: %1$s</string>
+    <string name="tvinstall_live_ip_label">اكتب هذا الرقم في خانة Host PC IP في التلفزيون</string>
+    <string name="tvinstall_live_found">وجدنا التلفزيون على الشبكة</string>
+    <string name="tvinstall_live_dev">وضع المطور مفعّل وعنوان الهاتف صحيح</string>
+    <string name="tvinstall_live_restart">بعد تعديل الإعداد أعد تشغيل التلفزيون بالكامل: اضغط زر التشغيل في جهاز التحكم مطولًا حتى يظهر شعار سامسونج.</string>
+    <!-- 1.0.56 onboarding (end) -->
 </resources>
