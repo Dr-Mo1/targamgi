@@ -1,0 +1,36 @@
+# iPhone build check (SubTV / ترجمجي, REQUESTS م٧٨). Runs only on pushes to the ios-build branch, or by hand.
+# Step 1 of the iPhone port: prove the upstream couchsubs-ios app compiles on a free GitHub macOS runner
+# (the repo is public), unsigned, for the simulator. Signing / TestFlight need an Apple Developer account later.
+name: ios-build
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-build]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Tools
+        run: |
+          brew install cmake ninja pkg-config protobuf xcodegen
+          python3 -m pip install --break-system-packages protobuf
+          xcodebuild -version
+      - name: Remote Play library for iOS (libchiaki)
+        run: scripts/build-chiaki-ios.sh
+      - name: Generate the Xcode project
+        working-directory: couchsubs-ios
+        run: xcodegen
+      - name: Build for the simulator (unsigned)
+        working-directory: couchsubs-ios
+        run: |
+          set -o pipefail
+          xcodebuild -project CouchSubs.xcodeproj -scheme CouchSubs \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= build 2>&1 | tail -n 200
