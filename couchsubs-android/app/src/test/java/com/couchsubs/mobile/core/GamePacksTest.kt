@@ -3,6 +3,8 @@ package com.couchsubs.mobile.core
 
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -291,5 +293,100 @@ class PackLookupTest {
     fun wholeLineWinsOverParts() {
         val custom = mapOf(PackKey.key("Get down! Get back!")!! to "Eğil ve geri çekil!", PackKey.key("Get Down!")!! to "Yere yat!")
         assertEquals("Eğil ve geri çekil!", PackLookup.match("Get down! Get back!") { line -> PackKey.key(line)?.let { custom[it] } }?.text)
+    }
+}
+
+/**
+ * OCR read the speaker label wrong ("Cal:" came out as "Cak"): the colon is lost and the name is one letter off, so the
+ * line missed the pack and the AI translated it word for word. The label is repaired only when "Name: rest" is found
+ * exactly in a pack.
+ */
+class PackSpeakerLabelMisreadTest {
+    private fun library(vararg lines: Pair<String, String>): GamePackLibrary {
+        val entries = lines.joinToString(",") { "\"${PackKey.key(it.first)}\":\"${it.second}\"" }
+        val json = """{"format":1,"id":"gta-6","title":"GTA VI","entries":{$entries}}"""
+        return GamePackLibrary({ listOf("gta-6.json" to { json.toByteArray() }) }, null)
+    }
+
+    private val poor = "Poor fucker, man." to "مسكين يا صاحبي."
+    private val poorLabelled = "Cal: Poor fucker, man." to "كال: مسكين يا صاحبي."
+
+    /** Pack keys that carry the name ("Cal: Poor fucker, man."), the case in the task brief. */
+    @Test
+    fun misreadLabelIsFoundWhenThePackKeepsTheName() {
+        val library = library(poorLabelled)
+        assertEquals("كال: مسكين يا صاحبي.", PackLookup.match(library, "Cal: Poor fucker, man.")?.text)
+        assertEquals("كال: مسكين يا صاحبي.", PackLookup.match(library, "Cak Poor fucker, man.")?.text)
+        assertEquals("كال: مسكين يا صاحبي.", PackLookup.match(library, "Cak: Poor fucker, man.")?.text)
+        assertEquals("gta-6", PackLookup.match(library, "Cak Poor fucker, man.")?.packId)
+    }
+
+    /** Pack keys without the name (most keys): the label is a separate word that no single OCR correction can remove. */
+    @Test
+    fun misreadLabelIsFoundWhenThePackKeyHasNoName() {
+        val library = library(poor)
+        assertEquals("Cal: مسكين يا صاحبي.", PackLookup.match(library, "Cal: Poor fucker, man.")?.text)
+        assertEquals("Cal: مسكين يا صاحبي.", PackLookup.match(library, "Cak Poor fucker, man.")?.text)
+        assertEquals("Cal: مسكين يا صاحبي.", PackLookup.match(library, "Cal Poor fucker, man.")?.text)
+        // A label alone on its own line is already skipped as a corner text (not changed here): the sentence is found, without the name.
+        assertEquals("مسكين يا صاحبي.", PackLookup.match(library, "Cak\nPoor fucker, man.")?.text)
+    }
+
+    /** Why the one-correction layer misses: "k" never stands for "l" there, and the label word is 4 letters, not 1. */
+    @Test
+    fun theOneCorrectionLayerCannotFixIt() {
+        val labelled = library(poorLabelled)
+        assertNotNull(labelled.findWithPack("Cal: Poor fucker, man."))
+        // The game is known (scope set), so the fuzzy layers do run, and still miss.
+        assertNull(labelled.nearestWithPack("Cak Poor fucker, man."))
+        val corrections = PackFuzzy.variants("Cak Poor fucker, man.").mapNotNull { PackKey.canonNumber(it) }.toSet() +
+            PackFuzzy.editKeys("Cak Poor fucker, man.")
+        assertTrue(PackKey.keyNumber("Cal: Poor fucker, man.") !in corrections)
+        assertTrue(PackKey.keyNumber("Poor fucker, man.") !in corrections)
+        assertFalse('l' in PackFuzzy.lookalikes['k']!!)
+    }
+
+    /** The same path as the live pipeline: the line reaches the screen from the pack, the engine is never asked. */
+    @Test
+    fun pipelineShowsThePackTranslationNotAWordForWordOne() {
+        val library = library(poor)
+        val script = PipelineScript()
+        script.pipeline.packLookup = { PackLookup.match(library, it) }
+        script.show("Cak Poor fucker, man.", 0, 3000)
+        assertEquals(emptyList<String>(), script.requested)
+        assertEquals(listOf("Cal: مسكين يا صاحبي."), script.displays.map { it.text })
+    }
+
+    /** Other first names one letter off, a two-word name, and a name without its apostrophe. */
+    @Test
+    fun otherSpeakersAreRepairedToo() {
+        val library = library("Where are you going?" to "رايح فين؟")
+        assertEquals("Lucia: رايح فين؟", PackLookup.match(library, "Lucya Where are you going?")?.text)
+        assertEquals("Jason: رايح فين؟", PackLookup.match(library, "Jasan Where are you going?")?.text)
+        assertEquals("Jason: رايح فين؟", PackLookup.match(library, "Jason Where are you going?")?.text)
+        assertEquals("Real Dimez: رايح فين؟", PackLookup.match(library, "Real Dimes Where are you going?")?.text)
+        assertEquals("Dre'Quan: رايح فين؟", PackLookup.match(library, "DreQuan Where are you going?")?.text)
+    }
+
+    /** Lines that must stay as they were, even when the rest of the line is in the pack. */
+    @Test
+    fun otherLinesAreNotRewritten() {
+        val library = library(poor, "you hear me?" to "تسمعني؟", "is here." to "هنا.", "Brian" to "برايان", "Jason!" to "جيسون!",
+            "Where are you going?" to "رايح فين؟")
+        // Exact lines and lines with a correct label are untouched.
+        assertEquals("Cal: مسكين يا صاحبي.", PackLookup.match(library, "Cal: Poor fucker, man.")?.text)
+        assertEquals("جيسون!", PackLookup.match(library, "Jason!")?.text)
+        val exact = library("Can you hear me?" to "هل تسمعني؟", "you hear me?" to "تسمعني؟")
+        assertEquals("هل تسمعني؟", PackLookup.match(exact, "Can you hear me?")?.text)
+        // Real words and names one letter off a speaker are not labels: the rest is lowercase, one word, or another name.
+        assertNull(PackLookup.match(library, "Can you hear me?"))
+        assertNull(PackLookup.match(library, "Car is here."))
+        assertNull(PackLookup.match(library, "Call Brian"))
+        assertNull(PackLookup.match(library, "Carl Where are you going?"))
+        assertNull(PackLookup.match(library, "Cal, Poor fucker, man."))
+        // No pack entry for the rest, so nothing to repair to.
+        assertNull(PackLookup.match(library, "Cak Hello there, friend."))
+        assertNull(PackLookup.match(library(poor), "Jason!"))
+        assertNull(PackLookup.match(library(poor), "Can you hear me?"))
     }
 }

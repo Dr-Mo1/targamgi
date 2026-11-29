@@ -84,6 +84,32 @@ class RateLimitTest {
         assertEquals(1, budget.perMinute)
     }
 
+    /**
+     * A line the pipeline cancels (newer line on screen) must not pause the service: before 1.0.54 the next 15 s of lines
+     * all went to the on-device translator whenever the server was slow (DocMo 2026-11-29).
+     */
+    @Test
+    fun cancelledRequestDoesNotPauseTheService() {
+        val clock = Clock()
+        var cancel = true
+        val http = object : Http {
+            var count = 0
+            override fun send(method: String, url: String, headers: Map<String, String>, body: String?, timeoutMs: Int): Pair<Int, String> {
+                count++
+                if (cancel) { cancel = false; throw java.io.InterruptedIOException("interrupted") }
+                return ok
+            }
+        }
+        val translator = AiTranslator(AiProvider.GEMINI, "key", model, { "yerel: $it" }, http, clock = clock::read)
+        try {
+            translator.translate("Go!")
+            throw AssertionError("cancel must reach the pipeline")
+        } catch (_: java.io.InterruptedIOException) {}
+        assertNull(translator.lastError)
+        assertEquals("Koş!", translator.translate("Run!"))
+        assertEquals(2, http.count)
+    }
+
     @Test
     fun perMinuteLimitFallsBackSilentlyAndRetriesSoon() {
         val clock = Clock()

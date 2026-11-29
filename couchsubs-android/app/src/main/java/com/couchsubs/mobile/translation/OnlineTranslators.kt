@@ -385,6 +385,10 @@ abstract class SentenceTranslator<C>(
             // Our server refused (trial or plan ended, daily cap, maintenance): the typed error goes up so the UI can say why.
             throw error
         } catch (error: IOException) {
+            // The pipeline cancelled this line (a newer one is on screen; SubtitlePipeline.abandonUndisplayableTranslation).
+            // That is not a service failure: no warning, no pause. A pause sent every line of the next 15 s to the weak
+            // on-device translator whenever the server was slow (DocMo's phone, 2026-11-29).
+            if ((error is InterruptedIOException && error !is SocketTimeoutException) || Thread.currentThread().isInterrupted) throw error
             val state = OnlineKeyState.of(error)
             report(state)
             pauseAfter(error)
@@ -811,6 +815,22 @@ object AiRequest {
     private val genders = mapOf("Jason" to "man", "Lucia" to "woman", "Cal" to "man", "Brian" to "man",
         "Boobie" to "man", "Raul" to "man", "Dre'Quan" to "man", "Real Dimez" to "women")
 
+    /**
+     * Listener guess for gendered Arabic: the last context speaker who is not the current one (port of
+     * couchsubs-ar/tools/gender_exam.py infer_listener; exam 2026-11-28: 51.8% -> 59.1% with prompt v10c).
+     */
+    internal fun inferListener(contextSpeakers: List<String?>, speaker: String?): String {
+        val unknown = "Listener: unknown, use neutral wording"
+        val current = speaker?.trim()?.replace('’', '\'')?.takeIf { it.isNotEmpty() } ?: return unknown
+        val other = contextSpeakers.asReversed().mapNotNull { it?.trim()?.replace('’', '\'')?.takeIf(String::isNotEmpty) }
+            .firstOrNull { !it.equals(current, true) } ?: return unknown
+        return when (val gender = genders.entries.firstOrNull { it.key.equals(other, true) }?.value) {
+            "women" -> "Listeners: $other (women)"
+            null -> "Listener: $other (gender unknown, use neutral wording)"
+            else -> "Listener: $other (a $gender)"
+        }
+    }
+
     private fun dialogueHints(parts: MutableList<String>, sentences: List<String>, context: List<ContextLine>, speaker: String?) {
         if (!speaker.isNullOrBlank()) {
             parts.add("Speaker: $speaker")
@@ -819,13 +839,17 @@ object AiRequest {
             }
         }
         val text = sentences.joinToString(" ").trim()
+        var listenerNamed = false
         for ((name, gender) in genders) {
             if (name.equals(speaker, true)) continue
             val escaped = Regex.escape(name)
             if (Regex("^(?:Hey,?\\s+)?$escaped\\s*,|,\\s*$escaped\\s*[.!?]*$", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(text.replace('’', '\'')))
+                    .containsMatchIn(text.replace('’', '\''))) {
                 parts.add(if (gender == "women") "Listeners ($name) are women." else "Listener ($name) is a $gender.")
+                listenerNamed = true
+            }
         }
+        if (!listenerNamed) parts.add(inferListener(context.map { it.speaker }, speaker))
         parts.add("Understand each whole sentence before translating; when it spans strings, preserve its overall meaning and keep the requested array count and order.")
         val previous = context.lastOrNull() ?: return
         val arabic = previous.translation?.takeIf { it.isNotBlank() } ?: return

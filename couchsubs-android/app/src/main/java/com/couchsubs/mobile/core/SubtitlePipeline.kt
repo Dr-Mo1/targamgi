@@ -241,7 +241,7 @@ class SubtitlePipeline(
             val edge = mutableListOf<Reading>()
             filtered.subtitleBlock(area, subtitleBand, notices = { block ->
                 edge.add(Reading(block.lines.map { it.copy(box = it.box?.placedIn(area)) }))
-            }) { block, reason -> logSceneText(block.text, reason) }.also {
+            }, textRules = translationLanguage == "ar") { block, reason -> logSceneText(block.text, reason) }.also {
                 subtitleBand.record(it, area)
                 if (notices.observe(edge, now())) {
                     noticesChanged = true

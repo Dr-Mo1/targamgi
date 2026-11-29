@@ -1,0 +1,171 @@
+{"en": "ECOLA SODA\nRAINÉ WATER", "shown": "إي كولا صودا ومياه ريني", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Drink machine / storefront ad, ALL CAPS, 2 lines, no verb or punctuation"}
+{"en": "PINDAYHO BEER\nOOECOLA SODA.\nRATNÉ WATER", "shown": "Pindayho Beer Ooecola Soda. ماء راتنه", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "Beverage cooler / storefront sign with brand names, ALL CAPS"}
+{"en": "NOTICE\nNO ALCOHOL\nTO BE SERVED TO\nPATRONS UNDER", "shown": "تنبيه: ممنوع تقديم الكحول للزبائن اللي تحت السن", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Bar wall notice sign, ALL CAPS, 4 lines, no end punctuation"}
+{"en": "ATTENTION\nALL GUNS MUST BE\nUNLOADED A ACTIONS\nOPEN TIEFORE ENTERING", "shown": "تنبيه، لازم كل الأسلحة تفضى وتتفتح أجزائها قبل ما تدخلوا", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Gun-shop door warning sign, ALL CAPS, 4 lines"}
+{"en": "THE PROPRIETOR RESERVES\nTHE RIGHT TO KILL YOU.", "shown": "صاحب المكان ليه الحق يقتلك.", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Shop wall sign/poster, ALL CAPS, ends with period"}
+{"en": "WHEN REASON FAILS\nFORCE PREVAILS.", "shown": "لما العقل ما ينفعش، القوة بتمشي.", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Wall poster / sign slogan, ALL CAPS, ends with period"}
+{"en": "PUMP\nACTION\nAMERICA\nPROTEIN PRINCESSES, ROID RAGERS & BOOMER JUICERS", "shown": "بامب أكشن أمريكا: برنسيسات البروتين، مجانين الاستيرويد، ونفّاخين عضلات البومر", "source": "live-review.jsonl (engine)", "label": "scene_text", "why": "Gym/supplement billboard or bus ad, ALL CAPS"}
+{"en": "VICE CITY VICE CITY VICE CITY CLEONIRA VICE BEACH", "shown": "فايس سيتي فايس سيتي فايس سيتي كليونايرا فايس بيتش", "source": "live-review.jsonl (engine)", "label": "scene_text", "why": "Repeated city/beach print on bus, shirt, or banner, ALL CAPS"}
+{"en": "VICE BEACH VICE BEACH", "shown": "فايس بيتش فايس بيتش", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Repeated beach/shirt/sign text, ALL CAPS"}
+{"en": "MELANGE\nVICE BEACH VICE BEACH VICE BEACH", "shown": "ميلانج فايس بيتش فايس بيتش فايس بيتش", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Clothing/ad print repeated across lines, ALL CAPS"}
+{"en": "TANK\nVICE CITY VICE CITY CITY VICE ViceCity", "shown": "تانك فايس سيتي فايس سيتي سيتي فايس فايس سيتي", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Repeated garment/poster print"}
+{"en": "YUS T SUE SY HISRORS\nICANT SEE YOU!", "shown": "مش شايفك خالص!", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Truck bumper sticker ('IF YOU CAN'T SEE MY MIRRORS / I CAN'T SEE YOU!'), ALL CAPS"}
+{"en": "ICANT SEE YUU!", "shown": "مش شايفك خالص!", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Truck bumper sticker fragment, ALL CAPS with OCR typo"}
+{"en": "K NG SIZE BEUS\nLOW RATES\nPOOL KITCHENNERES\nCABLE TV WLF", "shown": "أسرة بحجم كبير، أسعار زهيدة، بلياردو، مطابخ صغيرة، تلفزيون بكابل، واي فاي", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Motel neon sign (KING SIZE BEDS / LOW RATES / POOL / CABLE TV WIFI), ALL CAPS"}
+{"en": "BOAT CHARIERS CALL NOW TO BOOK!", "shown": "اتصلوا الآن بحجز المراكب!", "source": "public.lines (engine; v1.0.48)", "label": "scene_text", "why": "Dockside boat-charter ad sign, ALL CAPS"}
+{"en": "TO BOOK!", "shown": "للحجز!", "source": "live-review.jsonl (google:openai|24:gemini-flash-lite-latest)", "label": "scene_text", "why": "Trailing fragment of dockside boat-charter ad sign, ALL CAPS"}
+{"en": "555-0174 Serving Port Crellhorn\nJor over 20 Years", "shown": "555-0174، نخدم بورت كريلهورن لأكثر من 20 عامًا", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Commercial van/sign with fictional 555 phone number and slogan"}
+{"en": "FOR SALE\nYOSEMITE DECLASSE", "shown": "للبيع دياكلاس يوساميتي", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Vehicle windshield 'FOR SALE' sign, ALL CAPS"}
+{"en": "OFFERS OR PART EXCHANGE CONSIDERED\nNO TIMEWASTERS, BOUGHT AS SEEN", "shown": "تُقبل العروض أو التبديل الجزئي، يمتنع المتلاعبون، والبيع بالشكل الحالي", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Vehicle classified/windshield sale sign, ALL CAPS"}
+{"en": "DECLASSE\nYOSEMITE 1500 \"NUTBUSTA\" OFFERS OR PART EXCHANGE CONSIDERED NO TIMEWASTERS, BOUGHT AS SEEN\nNO TIMEWASTERS, BOUGHT AS SEEN CHANGE CONSIDERED", "shown": "دي كلاس يوسيميتي 1500 \"ناتبوستا\" للبيع أو البدل، لا للفضوليين، البيع بالحالة الراهنة بدون إزعاج", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Vehicle windshield sale placard OCR'd across lines, ALL CAPS"}
+{"en": "DRAWBRIDGE\nSIGNAL", "shown": "إشارة الكوبري المتحرك", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Road warning sign, ALL CAPS, 2 words, no verb"}
+{"en": "SPEED\nLIMIT", "shown": "السرعة المحددة", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Road traffic sign, ALL CAPS, 2 words, no verb"}
+{"en": "WE DELIVER!", "shown": "نحن نوصل الطلبات!", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Storefront / delivery van sign, ALL CAPS"}
+{"en": "SPECIAL\nOFFER!", "shown": "عرض خاص!", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Storefront promo poster, ALL CAPS"}
+{"en": "WATCH FOR\nSTOPPED\nVEMICLES.", "shown": "انتبه للسيارات المتوقفة.", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Roadside warning sign, ALL CAPS"}
+{"en": "JUST\nLIKEMAMA\nUSEDTO\nMIGROWAVE.", "shown": "زي ما أمي كانت بتسخنها في الميكروويف.", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Food ad / poster slogan, ALL CAPS"}
+{"en": "ROUGH SEAS\nRUM", "shown": "روم بحار وعرة", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Liquor bottle / bar poster label, ALL CAPS"}
+{"en": "QC\nPASSED", "shown": "تم الاختبار بنجاح", "source": "live-review.jsonl (engine)", "label": "scene_text", "why": "Crate/box inspection sticker, ALL CAPS"}
+{"en": "LEONIDA DEPARTMENT OF CORRECTIE", "shown": "ليونيدا قسم تصحيح", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "Prison bus/van/building lettering, ALL CAPS"}
+{"en": "MAL SERVICE U.S. NATIONAL", "shown": "mal service الولايات المتحدة الوطني", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "Mail truck / postal van lettering, ALL CAPS"}
+{"en": "KEROSE INFLAMM\nGLOBEO", "shown": "كرة نار كيروسيه", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Flammable kerosene tank/drum hazard label, ALL CAPS"}
+{"en": "POSITION: PG\nOFFICIAL PARTNERS OF LOB", "shown": "بوسيتيون: الشركاء الرسميون لـ lob", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Stadium/ad banner with ALL-CAPS 'POSITION: PG' header"}
+{"en": "WEAZEL HOCD-\nNEVWS", "shown": "«ويزل نيوز»", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Weazel News van/newsstand sign, ALL CAPS"}
+{"en": "WEATEN\nNEWS", "shown": "الأخبار", "source": "public.lines (pack; v1.0.47)", "label": "scene_text", "why": "Weazel News sign OCR misread, ALL CAPS"}
+{"en": "SLEONIDA\nJ26 487", "shown": "ليونيدا ج26 487", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Leonida vehicle license plate, ALL CAPS + alphanumeric code"}
+{"en": "LEONIDA\nJ26", "shown": "ليونيدا j26", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Leonida vehicle license plate partial read, ALL CAPS + digit code"}
+{"en": "d26 487", "shown": "د26 487", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "License plate number fragment"}
+{"en": "Patriot GEE 241", "shown": "باتريوت جي 241", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Vehicle/plate/beer decal with alphanumeric code"}
+{"en": "Patriot BEER 12", "shown": "باتريوت بير 12", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Beer crate/sign brand name + ALL-CAPS noun + count"}
+{"en": "Putriot\nBEE", "shown": "بتريوت بي", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Beer sign/label OCR misread"}
+{"en": "Burger Shot", "shown": "برجر شوت", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Fast-food storefront sign, Title Case, 2 words, no verb"}
+{"en": "MWatkins Auto Parts", "shown": "MWatkins قطع غيار", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Shop storefront/van sign ('Watkins Auto Parts'), Title Case, no verb"}
+{"en": "T.H. Power Station", "shown": "تراست إنرجي محطة توليد الطاقة", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Industrial building/power-station sign, Title Case, no verb"}
+{"en": "Vice City Real Estate", "shown": "عقارات فايس سيتي", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Real-estate billboard/sign, Title Case, no verb"}
+{"en": "Gambit Ba &", "shown": "غامبيت بار &", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Bar/venue storefront sign fragment, Title Case"}
+{"en": "d Mart - Crossttowr", "shown": "سوبرماركت كروستاون", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Convenience store storefront sign, no verb"}
+{"en": "Mile Zero ir Station", "shown": "محطة وقود مايل زيرو", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Gas/service station sign, Title Case, no verb"}
+{"en": "Island Dreams 2 oat Charters", "shown": "رحلات Island Dreams Boat Charters", "source": "live-review.jsonl (google:openai|24:gemini-flash-lite-latest)", "label": "scene_text", "why": "Boat charter storefront/dock sign, Title Case, no verb"}
+{"en": "CEMENT-SAND AGGREGATE\nCALL", "shown": "طلب حصى إسمنتية", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Cement mixer truck / construction sign, ALL CAPS"}
+{"en": "CEMENT SAND AGGRECATL APOLLO\nCALL", "shown": "كال!", "source": "public.lines (pack; v1.0.52)", "label": "scene_text", "why": "Construction truck sign OCR'd and falsely matched in pack"}
+{"en": "HULLS\nKENTON'S SEA ENCHA", "shown": "هالز كينتونز سي إنجا", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Boat hull / marina sign, ALL CAPS"}
+{"en": "E\nSUPERHERO COMI", "shown": "قصص الأبطال الخارقين المصورة", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Comic book / storefront poster, ALL CAPS"}
+{"en": "MS WORL CO.\nACE\nBWO\nACE CO.", "shown": "مؤسسة مس وورلد. مؤسسة إيس بو إيس.", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Shipping crate / company logos, ALL CAPS"}
+{"en": "HONKII\nMYWAYS", "shown": "هونكي مايوايز", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Bumper sticker / highway sign, ALL CAPS"}
+{"en": "EWHSSHOES WE HAVE\nNOWOPEN!", "shown": "eWhsshoes لدينا الآن!", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "Shoe store window banner ('WE HAVE / NOW OPEN!'), ALL CAPS"}
+{"en": "DON'T swnr THE TECHNIQUE", "shown": "لا تشكك في الطريقة.", "source": "live-review.jsonl (google:openai|24:gemini-flash-lite-latest)", "label": "scene_text", "why": "T-shirt / gym poster ('DON'T SWEAT THE TECHNIQUE'), mostly ALL CAPS"}
+{"en": "HI\nHELP ME\nTHE PYRAMID OF SUCCESS", "shown": "مرحبًا!\nإلحقني!", "source": "public.lines (pack; v1.0.47)", "label": "scene_text", "why": "Office/gym wall motivational poster, ALL CAPS"}
+{"en": "MEDIUM FRESHWAT\nLURE", "shown": "طُعم.", "source": "public.lines (pack; v1.0.47)", "label": "scene_text", "why": "Fishing tackle box / shop display label, ALL CAPS"}
+{"en": "LURE PREDATOR\nCAL'S", "shown": "إغراء مفترس كاليز", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Tackle shop display / lure sign, ALL CAPS"}
+{"en": "Vela Rota Drive Garage\n$30,000\nA1 Parking Spot\n9 Capri", "shown": "مرآب فيلا روتا درايف 30,000 دولار، موقف سيارات أيه 1، المساحة 9، كابري", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "Garage property/sign listing with dollar price"}
+{"en": "COLLECTION\nPATTERN SWATCHES", "shown": "عينات أشكال مجموعة الصيد", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Clothing rack / catalog sign, ALL CAPS"}
+{"en": "HUNTING\nCOLLECTION", "shown": "مجموعة «الصيد»", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Store clothing display header, ALL CAPS"}
+{"en": "ROOM.", "shown": "انتبه.", "source": "live-review.jsonl (google:openai|24:gemini-flash-lite-latest)", "label": "scene_text", "why": "Door/wall room sign right before prison guard dialogue, ALL CAPS"}
+{"en": "KOWAACHOBEE.", "shown": "كُواشوبي.", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Sign/place label ending in period, ALL CAPS"}
+{"en": "OREDI!!", "shown": "أوريדי!!", "source": "live-review.jsonl (engine)", "label": "scene_text", "why": "Repeated background banner/graffiti OCR misread, ALL CAPS"}
+{"en": "LIAVE\nBIG!\nLRME", "shown": "كبيرة قوي! اكسب", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "scene_text", "why": "Billboard/poster ('LIVE BIG!'), ALL CAPS"}
+{"en": "GATOR\nAZA", "shown": "تماساح", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Gator Plaza / storefront sign fragment, ALL CAPS"}
+{"en": "E\nAODRINKS", "shown": "مشروبات E aodrinks", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Drinks cooler / store sign, ALL CAPS"}
+{"en": "DriveShaft Rating ****", "shown": "تقييم عمود الدوران ****", "source": "public.lines (engine; v1.0.49)", "label": "scene_text", "why": "In-world/app vehicle rating badge with asterisks"}
+{"en": "Scan the QR code with your phone, or\nsupport.rockstargames.com/", "shown": "مسح رمز الاستجابة السريعة باستخدام هاتفك، أو دعم. Rockstargames.com/", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "Overlay/QR prompt with URL, not dialogue"}
+{"en": "STOW LONGARMS O TAKE AMMO PACK (0/3) TAKE EXP", "shown": "Stow Longarms O تناول حزمة الذخيرة (0/3)", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "HUD interaction prompt with counter (0/3), ALL CAPS"}
+{"en": "A REMOVE FROM TRUNK (5/5) (", "shown": "إزالة من الجذع (5/5) (", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Trunk interaction prompt with counter (5/5), ALL CAPS"}
+{"en": "STASH BAG\nON BACK", "shown": "حقيبة خبأ على الظهر", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "HUD status/action label, ALL CAPS"}
+{"en": "STASH BAG\nVEHICLE", "shown": "سيارة خبأ سيارة", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "HUD status/action label, ALL CAPS"}
+{"en": "AG SELL STASH BAG (+$1,680)", "shown": "بيع كيس خبأ (+ 1،680 دولار)", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "HUD sell prompt with +$price, ALL CAPS"}
+{"en": "PAUSE PREVIEW R3 RESTORE ALL (A RESTORE I", "shown": "PAUSE Preview R3 استعادة الكل (استعادة أنا", "source": "public.lines (engine; v1.0.42)", "label": "scene_text", "why": "Customization screen bottom button bar, ALL CAPS"}
+{"en": "GIRARDI ES9\nMILITARY PISTOL", "shown": "جيراردي ES9 مسدس العسكرية", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Weapon pickup/rack card, ALL CAPS"}
+{"en": "KLOSE K17\nSERVICE PISTOL", "shown": "مسدس خدمة Klose K17", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Weapon pickup/rack card, ALL CAPS"}
+{"en": "HAWK & LITTLE MEDIA\nTACTICAL RIFLE", "shown": "الصقور والقليل وسائل الإعلام بندقية التكتيكية", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Weapon brand/model card, ALL CAPS"}
+{"en": "SHREWSBURY HOBO\nDOUBLE BARREL SAW", "shown": "شهد شروزبري هوبو مزدوج برميل", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Weapon brand/model card, ALL CAPS"}
+{"en": "DECLASSE\nYOSEMITE 1500", "shown": "دي كلاس يوسيميتي 1500", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Vehicle make/model HUD card, ALL CAPS"}
+{"en": "VAPID\nMONTAGNE XL", "shown": "فابيد مونتاني إكس إل", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Vehicle make/model HUD card, ALL CAPS"}
+{"en": "Off 1 / 4 <>", "shown": "قبالة 1/4 <>", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "scene_text", "why": "Settings menu slider option with N/M <>"}
+{"en": "Standard 1 / 4 <>", "shown": "قياسية 1 / 4 <>", "source": "public.lines (engine; v1.0.52)", "label": "scene_text", "why": "Settings menu slider option with N/M <>"}
+{"en": "$1,000 / $5,000 b", "shown": "1,000 دولار / 5,000 دولار", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "Price/bet range HUD overlay with dollar amounts"}
+{"en": "♡ 496 D5\nVice City", "shown": "♡ 496 D5 فايس سيتي", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "WAiNK social feed card with heart counter and location"}
+{"en": "Phantom Blade Zero\nPSS 239.00 AED", "shown": "فانتوم بليد زيرو بسعر 239.00 درهم", "source": "public.lines (engine; v1.0.47)", "label": "scene_text", "why": "PS5 store price card OCR'd when outside game"}
+{"en": "Lucia: Hello?", "shown": "لوسيا: مرحبًا.", "source": "public.lines (pack; v1.0.42)", "label": "dialogue", "why": "Speaker-labeled greeting"}
+{"en": "Jason: Happens?", "shown": "جيسون: يحدث؟", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "dialogue", "why": "Speaker-labeled short question"}
+{"en": "Jason: Yeah, it's just me.", "shown": "جيسون: نعم، إنه أنا فقط.", "source": "public.lines (pack; v1.0.42)", "label": "dialogue", "why": "Speaker-labeled conversational reply"}
+{"en": "Jason Yup.", "shown": "جيسون: أجل.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "Speaker-prefixed 1-word reply (OCR dropped colon)"}
+{"en": "Cal: Yeah.", "shown": "كال: نعم.", "source": "public.lines (pack; v1.0.42)", "label": "dialogue", "why": "Speaker-labeled 1-word reply"}
+{"en": "Andy: Lucia!", "shown": "أندي: Lucia", "source": "public.lines (pack; v1.0.42)", "label": "dialogue", "why": "Speaker-labeled shouted name"}
+{"en": "Cop: Move.", "shown": "كوب: وسّع!", "source": "public.lines (pack; v1.0.42)", "label": "dialogue", "why": "Speaker-labeled 1-word command"}
+{"en": "Cop: Stop resisting!", "shown": "كوب: توقف عن المقاومة!", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "Speaker-labeled shout"}
+{"en": "Kolt & Associates: Shit!", "shown": "كولت وشركاؤهما: تباً!", "source": "public.lines (engine; v1.0.49)", "label": "dialogue", "why": "Speaker-labeled exclamation with & in speaker name"}
+{"en": "Protester: Oppressor! Oppressor! Oppressor!", "shown": "بروتيستير: يا ظالم! يا ظالم! يا ظالم!", "source": "queue.jsonl (phone:engine; reason=meaning)", "label": "dialogue", "why": "Speaker-labeled repeated shout"}
+{"en": "Staff Member: The mackerel are jumping out there today.", "shown": "ستافف ميمبير: الماكريل تقفز هناك اليوم.", "source": "queue.jsonl (phone:engine; reason=style)", "label": "dialogue", "why": "Speaker-labeled dialogue"}
+{"en": "We barely fucking know each other.", "shown": "إحنا يا دوب نعرف بعض أصلاً، يخرب بيت كده!", "source": "live-review.jsonl (testset)", "label": "dialogue", "why": "Full sentence dialogue, mixed case"}
+{"en": "Fucking move.", "shown": "ابعد يا ابن المتناكة!", "source": "queue.jsonl (google:openai|24:gemini-flash-lite-latest; reason=meaning)", "label": "dialogue", "why": "Short 2-word spoken command with lowercase and period"}
+{"en": "Gotta be close.", "shown": "لا بد أنه قريب.", "source": "queue.jsonl (pack; reason=gender)", "label": "dialogue", "why": "Short 3-word spoken line with lowercase and period"}
+{"en": "Get on.", "shown": "اركب.", "source": "queue.jsonl (pack; reason=meaning)", "label": "dialogue", "why": "Short 2-word spoken command"}
+{"en": "\"for real.\" Get in.", "shown": "أوه. أجل. اركب.", "source": "queue.jsonl (pack; reason=meaning)", "label": "dialogue", "why": "Short spoken dialogue with quote"}
+{"en": "Thanks, son.", "shown": "شكرا يا ابن.", "source": "queue.jsonl (phone:engine; reason=typo)", "label": "dialogue", "why": "Short 2-word spoken dialogue"}
+{"en": "Andy? Are you hurt?", "shown": "أندي؟ هل تشعر بالألم", "source": "public.lines (engine; v1.0.42)", "label": "dialogue", "why": "Short spoken question"}
+{"en": "Stay out of this!", "shown": "ابعد عن الموضوع ده!", "source": "public.lines (engine; v1.0.49)", "label": "dialogue", "why": "Short 4-word spoken exclamation"}
+{"en": "I got you.", "shown": "متقلقش، أنا معاك.", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "Short 3-word spoken reassurance"}
+{"en": "No, sir.", "shown": "لا يا فندم.", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "Short 2-word spoken reply"}
+{"en": "Do we?", "shown": "حقًا؟", "source": "public.lines (engine; v1.0.49)", "label": "dialogue", "why": "Short 2-word spoken question"}
+{"en": "Fine.", "shown": "حسناً.", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "1-word mixed-case spoken reply"}
+{"en": "Ahem.", "shown": "إحم.", "source": "public.lines (engine; v1.0.49)", "label": "dialogue", "why": "1-word mixed-case interjection"}
+{"en": "Dario?", "shown": "داريو؟", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "1-word mixed-case name question"}
+{"en": "Mornin'.", "shown": "صباح الخير.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "1-word mixed-case greeting"}
+{"en": "Damn.", "shown": "أحيه.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case exclamation"}
+{"en": "Dude.", "shown": "يا سطى.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case address"}
+{"en": "Cool.", "shown": "تمام.", "source": "live-review.jsonl (google:gemini-flash-lite-latest)", "label": "dialogue", "why": "1-word mixed-case agreement"}
+{"en": "Deal.", "shown": "اتفقنا.", "source": "public.lines (pack; v1.0.48)", "label": "dialogue", "why": "1-word mixed-case agreement"}
+{"en": "Alright!", "shown": "حسنًا.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case exclamation"}
+{"en": "Bye now.", "shown": "وداعاً الآن.", "source": "public.lines (pack; v1.0.49)", "label": "dialogue", "why": "2-word mixed-case farewell"}
+{"en": "Call me!!", "shown": "اتصل بي !!", "source": "public.lines (engine; v1.0.42)", "label": "dialogue", "why": "2-word spoken exclamation"}
+{"en": "Junge!", "shown": "يا بني!", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "1-word spoken exclamation"}
+{"en": "Fore!", "shown": "إلى اللقاء!", "source": "queue.jsonl (cache; reason=meaning)", "label": "dialogue", "why": "1-word spoken exclamation"}
+{"en": "Wild.", "shown": "لا يُصدق.", "source": "live-review.jsonl (google:openai|24:gemini-flash-lite-latest)", "label": "dialogue", "why": "1-word spoken reaction"}
+{"en": "Hey! Psycho!", "shown": "هيه! يا متخلف!", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "2-word spoken shout"}
+{"en": "Yo, eat a dick!", "shown": "يا ابن المتناكة!", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "4-word spoken insult"}
+{"en": "Alright, let's move.", "shown": "حسناً، هيا نتحرك!", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "3-word spoken command"}
+{"en": "Fuckin' Donnie!", "shown": "تباً لدوني!", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "2-word spoken exclamation"}
+{"en": "Over here. Dolphins!", "shown": "من هنا. دلافين!", "source": "public.lines (engine; v1.0.49)", "label": "dialogue", "why": "3-word spoken exclamation"}
+{"en": "Amen to that!", "shown": "صدقت في هذه!", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "3-word spoken agreement"}
+{"en": "Joey's, y'ello.", "shown": "ألو، مطعم جوي معك.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "2-word phone greeting"}
+{"en": "You good?", "shown": "أنت بخير؟", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken question"}
+{"en": "No, not really.", "shown": "لا، ليس حقًا.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "3-word spoken reply"}
+{"en": "Come here.", "shown": "تعال هنا!", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken command"}
+{"en": "What the fuck, man?", "shown": "في إيه يا سطى؟", "source": "queue.jsonl (pack; reason=meaning)", "label": "dialogue", "why": "4-word spoken question"}
+{"en": "Oh shit, Jason D.", "shown": "يا نهار اسود، جيسون دي.", "source": "live-review.jsonl (testset)", "label": "dialogue", "why": "4-word spoken exclamation"}
+{"en": "OK just be careful.", "shown": "حاضر، فقط كوني حذرة.", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "4-word spoken warning with OK prefix"}
+{"en": "Okay", "shown": "حسنًا.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case agreement without period (OCR)"}
+{"en": "Uh-huh", "shown": "أها.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case acknowledgment without period"}
+{"en": "Got It", "shown": "مسكتها!", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word Title-Case spoken reaction (verb + pronoun)"}
+{"en": "You", "shown": "إنت.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case pronoun reply"}
+{"en": "Donnie!", "shown": "دوني!", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case shouted name"}
+{"en": "Donnie?", "shown": "دوني!", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word mixed-case questioned name"}
+{"en": "Hey, Shirley.", "shown": "أهلاً. شيرلي.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken greeting"}
+{"en": "What's up?", "shown": "إيه الأخبار؟", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken question"}
+{"en": "A Mai Tai.", "shown": "كوباية ماي تاي.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "3-word spoken noun phrase with period"}
+{"en": "Drive safe.", "shown": "قد بحذر.", "source": "public.lines (pack; v1.0.49)", "label": "dialogue", "why": "2-word spoken farewell"}
+{"en": "Come on, bro!", "shown": "يلا يا صاحبي!", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "3-word spoken urging"}
+{"en": "Even me.", "shown": "حتى أنا.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken reply"}
+{"en": "Exactly.", "shown": "بالضبط.", "source": "public.lines (pack; v1.0.48)", "label": "dialogue", "why": "1-word spoken confirmation"}
+{"en": "Enough.", "shown": "ما يكفي.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word spoken command"}
+{"en": "Eh, nothing.", "shown": "لا شيء.", "source": "public.lines (pack; v1.0.48)", "label": "dialogue", "why": "2-word spoken reply"}
+{"en": "After you.", "shown": "تفضلي.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken politeness"}
+{"en": "Absolutely.", "shown": "بالتأكيد.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "1-word spoken confirmation"}
+{"en": "Almost there.", "shown": "قربنا نخلص.", "source": "live-review.jsonl (pack)", "label": "dialogue", "why": "2-word spoken reassurance"}
+{"en": "How was work?", "shown": "كيف كانت العمل؟", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "3-word spoken question"}
+{"en": "What if I quit.", "shown": "ماذا لو استقلت؟", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "4-word spoken question"}
+{"en": "Yeah, let's do it.", "shown": "حاضر، يلا بينا.", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "4-word spoken agreement"}
+{"en": "Sure, two secs.", "shown": "أكيد، ثوانٍ.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "3-word spoken reply"}
+{"en": "Real funny. Hm.", "shown": "ظريف قوي يا دمك خفيف. مم.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "3-word spoken reaction"}
+{"en": "Yeah, I see.", "shown": "نعم، أرى ذلك.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "3-word spoken reply"}
+{"en": "Hey, Lori.", "shown": "مرحباً يا لوري.", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "2-word spoken greeting"}
+{"en": "Go to Cals", "shown": "الذهاب إلى cals", "source": "queue.jsonl (phone:engine; reason=style)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Go'"}
+{"en": "Take Lucia home", "shown": "وصّل لوسيا للبيت", "source": "public.lines (engine; v1.0.48)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Take'"}
+{"en": "Protect Jason", "shown": "حماية جيسون", "source": "public.lines (engine; v1.0.42)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Protect'"}
+{"en": "Follow Brian", "shown": "اتبع برايان", "source": "live-review.jsonl (cache)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Follow'"}
+{"en": "Destroy the ambulance", "shown": "دمّر سيارة الإسعاف", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Destroy'"}
+{"en": "Steal the van", "shown": "اسرق الشاحنة.", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Steal'"}
+{"en": "Enter the compound", "shown": "ادخل المجمع", "source": "public.lines (engine; v1.0.47)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Enter'"}
+{"en": "Collect the Finbuster", "shown": "احصل على جهاز الفاانبستر", "source": "public.lines (engine; v1.0.52)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Collect'"}
+{"en": "Call Brian", "shown": "كلّم برايان", "source": "live-review.jsonl (testset)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Call'"}
+{"en": "Search the area for the packages", "shown": "ابحث في المنطقة عن الطرد", "source": "queue.jsonl (correction; reason=meaning)", "label": "dialogue", "why": "Mission objective starting with imperative verb 'Search'"}

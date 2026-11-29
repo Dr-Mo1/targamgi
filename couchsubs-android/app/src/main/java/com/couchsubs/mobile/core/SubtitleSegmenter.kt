@@ -180,8 +180,53 @@ object PackLookup {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
         phase(trimmed, find)?.let { return it }
+        // OCR misread the label ("Cal: Poor fucker, man." read as "Cak Poor fucker, man."): only an exact hit of the repaired line counts.
+        for (candidate in repairedLabels(trimmed)) phase(candidate, find)?.let { return it }
         if (nearest == null) return null
         return phase(trimmed) { line -> find(line) ?: nearest(line) }
+    }
+
+    /** The main cast, whose labels OCR may misread. */
+    private val labelNames = listOf("Jason", "Lucia", "Cal", "Brian", "Boobie", "Raul", "Dre'Quan", "Real Dimez")
+    private val labelHead = Regex("[\\p{L}' ]+")
+    private val spaces = Regex("\\s+")
+
+    /** [a] and [b] differ by at most one letter replaced, added or dropped. */
+    private fun withinOneEdit(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        val common = a.commonPrefixWith(b).length
+        return when {
+            a.length == b.length -> a.substring(common + 1) == b.substring(common + 1)
+            a.length > b.length -> a.substring(common + 1) == b.substring(common)
+            else -> a.substring(common) == b.substring(common + 1)
+        }
+    }
+
+    /**
+     * "Name: rest" for each cast name that the line starts with, give or take one letter and a lost colon: "Cak Poor
+     * fucker, man." gives "Cal: Poor fucker, man.". Only a candidate found exactly in a pack is used, see [match]. The rest
+     * must look like a sentence after a label (a capital, two words or more), and a first word that is another known name
+     * ("Carl") is never changed, so "Can you hear me?", "Call Brian" and "Carl Where are you going?" stay as they are.
+     */
+    internal fun repairedLabels(text: String): List<String> {
+        val found = ArrayList<String>()
+        val trimmed = text.trim()
+        for (name in labelNames) {
+            val count = name.count { it == ' ' } + 1
+            val parts = trimmed.split(spaces, count + 1)
+            if (parts.size <= count) continue
+            val head = parts.take(count).joinToString(" ").trimEnd(':', '：', ';').replace('’', '\'')
+            val rest = parts.last().trim()
+            if (head.isEmpty() || !head[0].isUpperCase() || !labelHead.matches(head) || rest.firstOrNull()?.isUpperCase() != true) continue
+            if (PackFuzzy.words(rest).size < 2) continue
+            val same = head.lowercase(Locale.ROOT)
+            val wanted = name.lowercase(Locale.ROOT)
+            if (!withinOneEdit(same, wanted) || (same != wanted && same in ArabicSpeakerNames.names)) continue
+            val candidate = "$name: $rest"
+            if (candidate != trimmed) found.add(candidate)
+        }
+        return found
     }
 
     private fun phase(trimmed: String, find: (String) -> String?): PackMatch? {

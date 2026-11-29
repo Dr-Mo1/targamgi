@@ -164,10 +164,10 @@ class Reading(lines: List<TextLine>) {
      * bloğu sayılmaz. [band]: bu oturumda altyazının okunduğu yükseklikler; [dropped]: sahne yazısı sayılıp atılan her
      * blok ve nedeni (altyazı günlüğü için). "Tam ekran" alanda ekranın kenarındaki bildirim kartı ([ScreenNotices.isNotice])
      * altyazı bloğu sayılmaz, [notices] ile bildirilir (satır kutuları alana oranlı); kendi yerinde çevrilir. Önceden
-     * ortalanmış blok yokken altyazı seçilip ekranın ortasında çiziliyordu.
+     * ortalanmış blok yokken altyazı seçilip ekranın ortasında çiziliyordu. [textRules]: bkz. [SceneText.reason].
      */
     fun subtitleBlock(
-        area: TextBox, band: SubtitleBand? = null, notices: ((Reading) -> Unit)? = null,
+        area: TextBox, band: SubtitleBand? = null, notices: ((Reading) -> Unit)? = null, textRules: Boolean = false,
         dropped: ((Reading, String) -> Unit)? = null,
     ): Reading {
         if (lines.isEmpty() || lines.any { it.box == null }) return if (isActionLabel) Empty else this
@@ -180,7 +180,7 @@ class Reading(lines: List<TextLine>) {
         // Tabela, tişört, plaka gibi sahne yazısı ([SceneText]) altyazı alanına düşse de altyazı değildir.
         val candidates = blocks.map { Reading(it) }.filter { block ->
             if (block.isMenu || block.isActionLabel) return@filter false
-            val reason = SceneText.reason(block, area, band) ?: return@filter true
+            val reason = SceneText.reason(block, area, band, textRules) ?: return@filter true
             dropped?.invoke(block, reason)
             false
         }.filter { block ->
