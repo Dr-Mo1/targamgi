@@ -43,6 +43,9 @@ public class ArabicSpeakerNamesTests
     [InlineData("Lucia Caminos", "لوسيا كامينوس")]
     [InlineData("Pilot Pete's", "الطيار بيت")]
     [InlineData("Arnold", "أرنولد")]
+    [InlineData("Police", "الشرطة")]
+    [InlineData("LOCALS", "السكان")]
+    [InlineData("Gang Member", "عضو عصابة")]
     [InlineData("Someone Unknown", "Someone Unknown")]
     [InlineData("Unknown's", "Unknown's")]
     [InlineData("Vice City", "Vice City")]
@@ -58,7 +61,8 @@ public class ArabicSpeakerNamesTests
     [InlineData("Lucia: تعالي.\nJason: حاضر.", "Lucia: Come.\nJason: Okay.", true, "لوسيا: تعالي.\nجيسون: حاضر.")]
     [InlineData("لوسيا: تعالي.\nجيسون: حاضر.", "Lucia: Come.\nJason: Okay.", false, "تعالي.\nحاضر.")]
     [InlineData("وصل.", "Brian's: Arrived.", true, "برايان: وصل.")]
-    [InlineData("تعال.", "Stranger: Come.", true, "Stranger: تعال.")]
+    [InlineData("تعال.", "Stranger: Come.", true, "غريب: تعال.")]
+    [InlineData("تعال.", "Passerby: Come.", true, "Passerby: تعال.")]
     [InlineData("الهدف: تعال.", "Objective: Come.", true, "الهدف: تعال.")]
     public void ArabicPresentationUsesSourceLabels(string translation, string source, bool show, string expected) =>
         Assert.Equal(expected, SpeakerPrefix.Present(translation, source, show, "ar"));

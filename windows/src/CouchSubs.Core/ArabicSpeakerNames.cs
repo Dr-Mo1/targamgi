@@ -128,6 +128,24 @@ public static class ArabicSpeakerNames
         ["Cameron"] = "كاميرون",
         ["Beth"] = "بيث",
         ["Greg"] = "جريج",
+        // Role labels mean something: say it, never spell it out (the phone showed "Police" as «بوليكي», 2026-11-29).
+        ["Alan"] = "آلان",
+        ["Janet"] = "جانيت",
+        ["Police"] = "الشرطة",
+        ["Cop"] = "شرطي",
+        ["Cops"] = "الشرطة",
+        ["Officer"] = "الضابط",
+        ["Local"] = "أحد السكان",
+        ["Locals"] = "السكان",
+        ["Stranger"] = "غريب",
+        ["Bartender"] = "الساقي",
+        ["Driver"] = "السائق",
+        ["Tourist"] = "سائح",
+        ["Gang Member"] = "عضو عصابة",
+        ["Staff Member"] = "موظف",
+        ["Scumbag"] = "الحقير",
+        ["Security"] = "الأمن",
+        ["Guard"] = "الحارس",
     };
 
     public static string Display(string name)

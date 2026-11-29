@@ -122,9 +122,9 @@ public class SubtitleServerTests
         var port = await server.StartAsync();
         using var response = await Http.GetAsync($"http://127.0.0.1:{port}/events", HttpCompletionOption.ResponseHeadersRead);
         await WaitUntil(() => server.ConnectedClients == 1);
-        const string source = "Lucia: Come.\nJason: Okay.\nBrian's: Arrived.\nStranger: Stop.";
-        var shown = SpeakerPrefix.Present("Lucia: تعالي.\nJason: حاضر.\nBrian's: وصل.\nStranger: توقف.", source, true, "ar");
-        var names = new[] { "Lucia", "Jason", "Brian's", "Stranger" };
+        const string source = "Lucia: Come.\nJason: Okay.\nBrian's: Arrived.\nPasserby: Stop.";
+        var shown = SpeakerPrefix.Present("Lucia: تعالي.\nJason: حاضر.\nBrian's: وصل.\nPasserby: توقف.", source, true, "ar");
+        var names = new[] { "Lucia", "Jason", "Brian's", "Passerby" };
         var colors = names.Select(name => server.SpeakerBook.Color(name)).ToArray();
         server.SendPresentedSubtitle(shown, source, "ar", 4000, null, false);
         server.Clear();
@@ -137,7 +137,7 @@ public class SubtitleServerTests
         Assert.Equal(names.Length, speakers.Length);
         for (var i = 0; i < names.Length; i++)
         {
-            var expectedName = names[i] == "Stranger" ? "\u2066Stranger\u2069" : ArabicSpeakerNames.Display(names[i]);
+            var expectedName = names[i] == "Passerby" ? "\u2066Passerby\u2069" : ArabicSpeakerNames.Display(names[i]);
             Assert.Equal(expectedName, speakers[i].GetProperty("name").GetString());
             Assert.Equal(colors[i], speakers[i].GetProperty("color").GetString());
         }
