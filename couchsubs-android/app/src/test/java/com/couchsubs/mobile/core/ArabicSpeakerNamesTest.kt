@@ -15,6 +15,11 @@ class ArabicSpeakerNamesTest {
         assertEquals(121, matches.size)
         for (m in matches) assertEquals(m.groupValues[2], ArabicSpeakerNames.display(m.groupValues[1]))
     }
+    @Test fun roleLabelsAreTranslatedNotSpelledOut() {
+        for ((name, expected) in listOf("Police" to "الشرطة", "Cop" to "شرطي", "LOCALS" to "السكان", "Local" to "أحد السكان",
+                "Bartender" to "الساقي", "Gang Member" to "عضو عصابة", "Alan" to "آلان", "Stranger" to "غريب"))
+            assertEquals(expected, ArabicSpeakerNames.display(name))
+    }
     @Test fun presentsArabicAndHidesOnlySourceSpeakerLabels() {
         for (input in listOf("تعالي.", "Lucia: تعالي.", "لوسيا: تعالي.")) {
             assertEquals("لوسيا: تعالي.", SpeakerPrefix.present(input, "Lucia: Come.", true, "ar"))

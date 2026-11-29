@@ -128,6 +128,25 @@ object ArabicSpeakerNames {
         "Beth" to "بيث",
         "Greg" to "جريج",
         "Doug" to "دوغ",
+        // Role labels mean something: say it, never spell it out ("Police" was shown as «بوليكي», "Alan" as «الان» = "now").
+        // Seen on DocMo's phone, 2026-11-29.
+        "Alan" to "آلان",
+        "Janet" to "جانيت",
+        "Police" to "الشرطة",
+        "Cop" to "شرطي",
+        "Cops" to "الشرطة",
+        "Officer" to "الضابط",
+        "Local" to "أحد السكان",
+        "Locals" to "السكان",
+        "Stranger" to "غريب",
+        "Bartender" to "الساقي",
+        "Driver" to "السائق",
+        "Tourist" to "سائح",
+        "Gang Member" to "عضو عصابة",
+        "Staff Member" to "موظف",
+        "Scumbag" to "الحقير",
+        "Security" to "الأمن",
+        "Guard" to "الحارس",
         "Kingfishers" to "كينغفيشرز",
     ).mapKeys { it.key.lowercase(Locale.ROOT) }
 
