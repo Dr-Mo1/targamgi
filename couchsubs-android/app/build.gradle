@@ -100,16 +100,12 @@ android {
                     def miniupnpc = new File(depsDir, 'miniupnp-miniupnpc_2_2_8')
                     if (jsonc.isDirectory()) arguments "-DFETCHCONTENT_SOURCE_DIR_JSON-C=${jsonc.path.replace('\\', '/')}"
                     if (miniupnpc.isDirectory()) arguments "-DFETCHCONTENT_SOURCE_DIR_MINIUPNPC=${miniupnpc.path.replace('\\', '/')}"
-                    def openssl = new File(depsDir, 'openssl-1.1.1w-android-arm64')
-                    if (abis.toList() == ['arm64-v8a'] &&
-                            ['include/openssl/ssl.h', 'lib/libcrypto.a', 'lib/libssl.a'].every { new File(openssl, it).isFile() }) {
-                        // The NDK toolchain confines find_package to its sysroot, so OPENSSL_ROOT_DIR alone is ignored:
-                        // hand FindOpenSSL the exact headers and archives.
-                        def ossl = openssl.path.replace('\\', '/')
-                        arguments '-DCHIAKI_LIB_OPENSSL_EXTERNAL_PROJECT=OFF', '-DOPENSSL_USE_STATIC_LIBS=TRUE',
-                            "-DOPENSSL_INCLUDE_DIR=${ossl}/include", "-DOPENSSL_CRYPTO_LIBRARY=${ossl}/lib/libcrypto.a",
-                            "-DOPENSSL_SSL_LIBRARY=${ossl}/lib/libssl.a"
-                    }
+                    // Prebuilt OpenSSL per ABI (tools/build_android_openssl.sh arm64|armeabi-v7a): chiaki's ExternalProject
+                    // cannot run Perl Configure + make on Windows. CMakeLists.txt picks each ABI's folder, so one APK can
+                    // carry both (32-bit phones such as the Redmi A5 + 64-bit).
+                    def osslDirs = abis.collect { new File(depsDir, 'openssl-1.1.1w-android-' + (it == 'arm64-v8a' ? 'arm64' : it)) }
+                    if (osslDirs.every { d -> ['include/openssl/ssl.h', 'lib/libcrypto.a', 'lib/libssl.a'].every { new File(d, it).isFile() } })
+                        arguments "-DTARGAMGI_OPENSSL_BASE=${new File(depsDir, 'openssl-1.1.1w-android').path.replace(File.separator, '/')}"
                 }
             }
         }

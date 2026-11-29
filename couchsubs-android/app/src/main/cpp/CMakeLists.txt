@@ -16,6 +16,20 @@ foreach(off CHIAKI_ENABLE_GUI CHIAKI_ENABLE_CLI CHIAKI_ENABLE_TESTS CHIAKI_ENABL
 endforeach()
 set(CURL_DISABLE_LDAP ON CACHE BOOL "" FORCE)
 # Android'de sistem OpenSSL, json-c ve miniupnpc yok: chiaki-ng'nin kendi dış proje tarifleriyle kaynaktan derlenir.
+# Targamgi (Windows host): prebuilt OpenSSL per ABI (tools/build_android_openssl.sh), path base from build.gradle.
+# The NDK confines find_package to its sysroot, so FindOpenSSL gets the exact headers and archives.
+if(TARGAMGI_OPENSSL_BASE)
+	if(ANDROID_ABI STREQUAL "arm64-v8a")
+		set(_ossl "${TARGAMGI_OPENSSL_BASE}-arm64")
+	else()
+		set(_ossl "${TARGAMGI_OPENSSL_BASE}-${ANDROID_ABI}")
+	endif()
+	set(CHIAKI_LIB_OPENSSL_EXTERNAL_PROJECT OFF CACHE BOOL "" FORCE)
+	set(OPENSSL_USE_STATIC_LIBS TRUE CACHE BOOL "" FORCE)
+	set(OPENSSL_INCLUDE_DIR "${_ossl}/include" CACHE PATH "" FORCE)
+	set(OPENSSL_CRYPTO_LIBRARY "${_ossl}/lib/libcrypto.a" CACHE FILEPATH "" FORCE)
+	set(OPENSSL_SSL_LIBRARY "${_ossl}/lib/libssl.a" CACHE FILEPATH "" FORCE)
+endif()
 option(CHIAKI_LIB_OPENSSL_EXTERNAL_PROJECT "Build bundled OpenSSL" ON)
 foreach(on CHIAKI_LIB_JSONC_EXTERNAL_PROJECT CHIAKI_LIB_MINIUPNPC_EXTERNAL_PROJECT
 		CHIAKI_ENABLE_ANDROID)
