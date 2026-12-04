@@ -1089,6 +1089,7 @@
     <string name="help_step_psn">الخطوة: تسجيل الدخول إلى حساب سوني</string>
     <string name="help_step_tv">الخطوة: تثبيت تطبيق التلفزيون (%1$s)</string>
     <string name="help_phone">الهاتف: %1$s</string>
+    <string name="help_app">التطبيق: %1$s، أندرويد %2$s</string>
     <string name="help_account">رقم الحساب: %1$s</string>
     <string name="help_problem">المشكلة: %1$s</string>
     <string name="tvinstall_live_ip_label">اكتب هذا الرقم في خانة Host PC IP في التلفزيون</string>

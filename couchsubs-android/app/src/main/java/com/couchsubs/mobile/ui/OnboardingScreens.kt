@@ -86,10 +86,18 @@ internal fun NeedHelpButton(step: String, problem: String?) {
         stringResource(R.string.help_message),
         step,
         stringResource(R.string.help_phone, "${Build.MANUFACTURER} ${Build.MODEL}".trim()),
+        stringResource(R.string.help_app, com.couchsubs.mobile.BuildConfig.VERSION_NAME, Build.VERSION.RELEASE.orEmpty()),
         number?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.help_account, it) },
         problem?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.help_problem, it.replace(Regex("\\s+"), " ").take(300)) },
     ).joinToString("\n")
-    GhostButton(stringResource(R.string.help_button)) { open(context, SupportContact.whatsappUrl(message)) }
+    GhostButton(stringResource(R.string.help_button)) {
+        // Item 6 (12-04): a diagnostics report with the same text goes to the panel, so the owner finds it by the account
+        // number from the WhatsApp message. The log rides along only when automatic reports are on (the user's choice).
+        Services.scope.launch {
+            runCatching { com.couchsubs.mobile.reporting.ProblemReporter.user(message, "setup-help", com.couchsubs.mobile.reporting.ProblemReporter.automatic) }
+        }
+        open(context, SupportContact.whatsappUrl(message))
+    }
 }
 
 @Composable

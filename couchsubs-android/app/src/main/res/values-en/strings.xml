@@ -1075,6 +1075,7 @@
     <string name="help_step_psn">Step: signing in to Sony</string>
     <string name="help_step_tv">Step: TV app install (%1$s)</string>
     <string name="help_phone">Phone: %1$s</string>
+    <string name="help_app">App: %1$s, Android %2$s</string>
     <string name="help_account">Account number: %1$s</string>
     <string name="help_problem">Problem: %1$s</string>
     <string name="tvinstall_live_ip_label">Type this number in the TV\'s Host PC IP field</string>
