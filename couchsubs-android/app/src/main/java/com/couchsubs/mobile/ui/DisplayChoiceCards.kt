@@ -17,6 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,13 +91,6 @@ private fun NumberedStep(number: Int, text: String) {
     }
 }
 
-/** The guide's requirements as bullets (they come first, before the steps). */
-@Composable
-internal fun GuideRequirements(guide: TvGuide) {
-    TileLabel(stringResource(R.string.guide_requirements))
-    guide.requirements.forEach { BodyText("• " + stringResource(it)) }
-}
-
 /** The numbered steps. [phoneIp] fills the Host PC IP step of Samsung (every guide string takes it; most have no placeholder). */
 @Composable
 internal fun GuideSteps(guide: TvGuide, phoneIp: String?) {
@@ -102,11 +99,12 @@ internal fun GuideSteps(guide: TvGuide, phoneIp: String?) {
     guide.steps.forEachIndexed { index, step -> NumberedStep(index + 1, stringResource(step, ip)) }
 }
 
-/** The 2 to 4 tips for when it does not work. */
+/** The 2 to 4 tips for when it does not work, folded behind one button (a card showed them all and the text ran together). */
 @Composable
 internal fun GuideTips(guide: TvGuide) {
-    TileLabel(stringResource(R.string.guide_tips))
-    guide.tips.forEach { BodyText("• " + stringResource(it)) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    GhostButton(stringResource(R.string.guide_tips)) { open = !open }
+    if (open) guide.tips.forEach { BodyText("• " + stringResource(it)) }
 }
 
 /**
@@ -133,11 +131,10 @@ internal fun ColumnScope.TvCardBody(
     onAlternative: (DisplayChoice) -> Unit,
 ) {
     val guide = TvGuides.of(DisplayChoice.of(brand))
+    // The steps live on the install screen (one step at a time, ticked by itself); the card only lists TVs and the way in.
     if (!installable) UnavailableInstall(listBelow = true, onAlternative = onAlternative)
-    else if (guide != null) {
-        GuideRequirements(guide)
-        GuideSteps(guide, phoneIp)
-    }
+    else if (onInstall != null) SecondaryButton(stringResource(R.string.tvinstall_entry), onClick = onInstall)
+    else if (guide != null) GuideSteps(guide, phoneIp)
     TileLabel(stringResource(R.string.chooser_found_title))
     val listed = TvChoice.list(tvs.orEmpty(), chosen, chosenName).filter { it.brand == brand }
     when {
@@ -161,7 +158,6 @@ internal fun ColumnScope.TvCardBody(
         if (tvs != null) GhostButton(stringResource(R.string.target_search_again), onClick = onSearchAgain)
         GhostButton(stringResource(R.string.target_unlisted), onClick = onManual)
     }
-    if (installable && onInstall != null) SecondaryButton(stringResource(R.string.tvinstall_entry), onClick = onInstall)
     // The tips also help a TV that already has the app (off, other network, app to reopen after a restart).
     guide?.let { GuideTips(it) }
 }
@@ -172,7 +168,6 @@ internal fun ColumnScope.BrowserCardBody() {
     val guide = TvGuides.of(DisplayChoice.BROWSER) ?: return
     // The page shows subtitles alone (no game picture): said first so nobody expects an overlay.
     Text(stringResource(R.string.chooser_browser_only), style = Tokens.Type.body, color = Tokens.Color.text)
-    GuideRequirements(guide)
     GuideSteps(guide, null)
     SecondScreenBody()
     GuideTips(guide)
@@ -182,8 +177,8 @@ internal fun ColumnScope.BrowserCardBody() {
 @Composable
 internal fun ColumnScope.PhoneCardBody() {
     val guide = TvGuides.of(DisplayChoice.PHONE) ?: return
-    GuideRequirements(guide)
-    GuideSteps(guide, null)
+    BodyText(stringResource(R.string.guide_phone_req1))
+    BodyText(stringResource(R.string.guide_phone_step3))
     GuideTips(guide)
 }
 

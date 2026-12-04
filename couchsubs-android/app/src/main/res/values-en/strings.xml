@@ -1066,6 +1066,11 @@
     <string name="tvinstall_live_ip_label">Type this number in the TV\'s Host PC IP field</string>
     <string name="tvinstall_live_found">TV found on the network</string>
     <string name="tvinstall_live_dev">Developer mode is on with this phone\'s address</string>
+    <string name="tvinstall_lg_live_dev">Developer mode is on on the TV</string>
+    <string name="tvinstall_lg_live_key">Key Server is on</string>
+    <string name="tvinstall_lg_now_title">Do this now</string>
+    <string name="tvinstall_lg_now_tv">Turn the TV on and connect it to the same Wi-Fi as this phone.</string>
+    <string name="tvinstall_lg_now_install">All set. Press the button below.</string>
     <string name="tvinstall_live_restart">After changing the setting, fully restart the TV: hold the remote\'s power button until the Samsung logo appears.</string>
     <!-- 1.0.56 onboarding (end) -->
 </resources>

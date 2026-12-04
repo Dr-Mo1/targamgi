@@ -253,4 +253,20 @@ class LgTest {
         assertEquals(LgUnreachableReason.DEV_MODE_OFF, LgUnreachableReason.probe("tv") { it == 3000 })
         assertEquals(LgUnreachableReason.TV_NOT_FOUND, LgUnreachableReason.probe("tv") { false })
     }
+
+    @Test
+    fun liveChecklistAsksForOneThingAtATime() {
+        fun next(hasKey: Boolean, vararg open: Int) = LgNext.probe("tv", hasKey) { it in open }
+        assertEquals(LgNext.TV_ON, next(false))
+        assertEquals(LgNext.DEV_MODE, next(false, 3000))
+        assertEquals(LgNext.RESTART, next(false, 9991, 3001))
+        assertEquals(LgNext.KEY_SERVER, next(false, 9922, 3001))
+        assertEquals(LgNext.PASSPHRASE, next(false, 9922, 9991))
+        assertEquals(LgNext.INSTALL, next(true, 9922))
+        // A saved key does not skip the TV's own steps.
+        assertEquals(LgNext.DEV_MODE, next(true, 3001))
+        assertEquals(true, LgNext.KEY_SERVER.devModeOn)
+        assertEquals(false, LgNext.KEY_SERVER.keyReady)
+        assertEquals(false, LgNext.RESTART.devModeOn)
+    }
 }

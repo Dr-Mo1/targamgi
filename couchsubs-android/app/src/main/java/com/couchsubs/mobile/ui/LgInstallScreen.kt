@@ -43,7 +43,12 @@ import com.couchsubs.mobile.tv.lg.LgUnreachableReason
 import com.couchsubs.mobile.tv.samsung.InstallLog
 import com.couchsubs.mobile.tv.samsung.InstallStep
 import com.couchsubs.mobile.core.ManualAddress
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.couchsubs.mobile.tv.lg.LgNext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -86,6 +91,23 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
         candidates = found
         if (host.isEmpty()) (found.firstOrNull { it.devMode } ?: found.firstOrNull())?.let { host = it.host }
         if (found.isEmpty()) manual = true
+    }
+
+    // Live checklist (like Samsung's): the chosen TV's ports are read every 3 s while the screen is on show and no install
+    // runs, so the screen shows only the ONE step the user must do now.
+    var next by remember { mutableStateOf<LgNext?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(host, working, hasKey) {
+        if (working) return@LaunchedEffect
+        next = null
+        val address = ManualAddress.normalize(host) ?: return@LaunchedEffect
+        delay(400) // typing an address restarts this effect; only the finished address is asked
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                next = withContext(Dispatchers.IO) { LgNext.probe(address, hasKey) }
+                delay(3000)
+            }
+        }
     }
 
     fun install() {
@@ -186,17 +208,31 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
         }
         if (addressError) NoteTile(stringResource(R.string.address_invalid))
         if (manual) TvAddressField(host, { host = it.trim(); addressError = false }, phoneIp)
-        Field(passphrase, { passphrase = it.trim().uppercase() },
+        // Ticks first, then only the step for the first missing tick (the old screen listed all 4 steps at once).
+        if (!working && state !is LgState.Done) {
+            val now = next // null while the first check runs: no instruction yet, so nobody is told to turn on a TV that is on
+            Tile(Modifier.fillMaxWidth()) {
+                ChecklistRow(now?.tvFound == true, stringResource(R.string.tvinstall_live_found))
+                ChecklistRow(now?.devModeOn == true, stringResource(R.string.tvinstall_lg_live_dev))
+                ChecklistRow(now?.keyReady == true, stringResource(R.string.tvinstall_lg_live_key))
+            }
+            Tile(Modifier.fillMaxWidth(), style = TileStyle.ACTIVE) {
+                TileLabel(stringResource(R.string.tvinstall_lg_now_title))
+                val steps = when (now) {
+                    null -> listOf(if (host.isBlank()) R.string.tvinstall_lg_now_tv else R.string.tvinstall_searching)
+                    LgNext.TV_ON -> listOf(R.string.tvinstall_lg_now_tv)
+                    LgNext.DEV_MODE -> listOf(R.string.tvinstall_lg_step1, R.string.tvinstall_lg_step2)
+                    LgNext.RESTART -> listOf(R.string.tvinstall_lg_err_restart_needed)
+                    LgNext.KEY_SERVER -> listOf(R.string.tvinstall_lg_step3)
+                    LgNext.PASSPHRASE -> listOf(R.string.tvinstall_lg_step4)
+                    LgNext.INSTALL -> listOf(R.string.tvinstall_lg_now_install)
+                }
+                steps.forEach { Text(stringResource(it), style = Tokens.Type.body, color = Tokens.Color.text) }
+            }
+        }
+        if (!hasKey || next == LgNext.PASSPHRASE || state is LgState.Failed) Field(passphrase, { passphrase = it.trim().uppercase() },
             stringResource(if (hasKey) R.string.tvinstall_lg_passphrase_saved else R.string.tvinstall_lg_passphrase),
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
-
-        Tile(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.tvinstall_lg_steps_title), style = Tokens.Type.headline, color = Tokens.Color.text)
-            Text(stringResource(R.string.tvinstall_lg_step1), style = Tokens.Type.body, color = Tokens.Color.secondary)
-            Text(stringResource(R.string.tvinstall_lg_step2), style = Tokens.Type.body, color = Tokens.Color.secondary)
-            Text(stringResource(R.string.tvinstall_lg_step3), style = Tokens.Type.body, color = Tokens.Color.secondary)
-            Text(stringResource(R.string.tvinstall_lg_step4), style = Tokens.Type.body, color = Tokens.Color.secondary)
-        }
         Text(stringResource(R.string.tvinstall_lg_session_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
 
         when (val current = state) {

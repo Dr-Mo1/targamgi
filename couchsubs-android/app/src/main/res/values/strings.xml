@@ -1080,6 +1080,11 @@
     <string name="tvinstall_live_ip_label">اكتب هذا الرقم في خانة Host PC IP في التلفزيون</string>
     <string name="tvinstall_live_found">وجدنا التلفزيون على الشبكة</string>
     <string name="tvinstall_live_dev">وضع المطور مفعّل وعنوان الهاتف صحيح</string>
+    <string name="tvinstall_lg_live_dev">وضع المطوّر مفعّل على التلفزيون</string>
+    <string name="tvinstall_lg_live_key">خادم المفاتيح مفعّل</string>
+    <string name="tvinstall_lg_now_title">المطلوب الآن</string>
+    <string name="tvinstall_lg_now_tv">شغّل التلفزيون وصِله بشبكة الواي فاي نفسها التي يتصل بها هذا الهاتف.</string>
+    <string name="tvinstall_lg_now_install">كل شيء جاهز. اضغط الزر في الأسفل.</string>
     <string name="tvinstall_live_restart">بعد تعديل الإعداد أعد تشغيل التلفزيون بالكامل: اضغط زر التشغيل في جهاز التحكم مطولًا حتى يظهر شعار سامسونج.</string>
     <!-- 1.0.56 onboarding (end) -->
 </resources>

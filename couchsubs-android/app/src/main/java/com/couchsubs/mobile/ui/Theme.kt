@@ -90,6 +90,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 val AppFont = FontFamily(Font(R.font.almarai_regular, FontWeight.Normal), Font(R.font.almarai_bold, FontWeight.Bold))
@@ -160,15 +161,17 @@ object Tokens {
         val statusDot = 8.dp
     }
 
+    // Line height in em (1.6 × the font size), not sp: Almarai's Arabic marks reach 1.56 em, and with large system fonts
+    // (non-linear scaling, Android 14+) a fixed sp line height shrank against the text, so a card's title ran into its note.
     /** Beş boy (28/22/17/15/13), kalınlık 400–600; altyazı içeriği (subtitle*) dışında başka boy yok. */
     object Type {
-        val display = TextStyle(fontFamily = AppFont, fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
-        val title = TextStyle(fontFamily = AppFont, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-        val headline = TextStyle(fontFamily = AppFont, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+        val display = TextStyle(fontFamily = AppFont, fontSize = 24.sp, lineHeight = 1.6.em, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+        val title = TextStyle(fontFamily = AppFont, fontSize = 22.sp, lineHeight = 1.6.em, fontWeight = FontWeight.Bold)
+        val headline = TextStyle(fontFamily = AppFont, fontSize = 17.sp, lineHeight = 1.6.em, fontWeight = FontWeight.Bold)
         /** Önceki altyazı satırları: headline boyu, normal kalınlık. */
-        val line = TextStyle(fontFamily = AppFont, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal)
-        val body = TextStyle(fontFamily = AppFont, fontSize = 15.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal)
-        val caption = TextStyle(fontFamily = AppFont, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+        val line = TextStyle(fontFamily = AppFont, fontSize = 17.sp, lineHeight = 1.6.em, fontWeight = FontWeight.Normal)
+        val body = TextStyle(fontFamily = AppFont, fontSize = 15.sp, lineHeight = 1.6.em, fontWeight = FontWeight.Normal)
+        val caption = TextStyle(fontFamily = AppFont, fontSize = 13.sp, lineHeight = 1.6.em, fontWeight = FontWeight.Normal)
         // Tablo rakamları (TASARIM.md ilke 5): süre, sayaç ve kaydırıcı değeri değişirken rakamlar eş genişlikte kalır,
         // satır kaymaz.
         val titleNumeric = title.copy(fontFeatureSettings = "tnum")

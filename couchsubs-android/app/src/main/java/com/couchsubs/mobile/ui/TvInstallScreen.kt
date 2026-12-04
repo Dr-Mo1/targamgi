@@ -359,7 +359,7 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
 
 /** One live checklist row: ✓ once true, "…" while still waiting. */
 @Composable
-private fun ChecklistRow(done: Boolean, text: String) {
+internal fun ChecklistRow(done: Boolean, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
         Text(if (done) "✓" else "…", style = Tokens.Type.headline, color = if (done) Tokens.Color.success else Tokens.Color.secondary)
         Text(text, style = Tokens.Type.body, color = Tokens.Color.text)

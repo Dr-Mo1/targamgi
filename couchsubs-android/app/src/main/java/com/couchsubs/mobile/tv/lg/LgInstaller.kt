@@ -59,6 +59,38 @@ enum class LgUnreachableReason {
     }
 }
 
+/**
+ * The LG install screen's live checklist: the ONE thing the user must do now, read from the TV's ports every few seconds
+ * (9922 developer SSH, 9991 Key Server, 3000/3001 the TV itself). [INSTALL] when a key from an earlier install is saved.
+ */
+enum class LgNext {
+    TV_ON, DEV_MODE, RESTART, KEY_SERVER, PASSPHRASE, INSTALL;
+
+    val tvFound get() = this != TV_ON
+    val devModeOn get() = this == KEY_SERVER || this == PASSPHRASE || this == INSTALL
+    val keyReady get() = this == PASSPHRASE || this == INSTALL
+
+    companion object {
+        fun of(ssh: Boolean, keyServer: Boolean, tv: Boolean, hasKey: Boolean): LgNext = when {
+            ssh && hasKey -> INSTALL
+            ssh -> if (keyServer) PASSPHRASE else KEY_SERVER
+            keyServer -> RESTART
+            tv -> DEV_MODE
+            else -> TV_ON
+        }
+
+        /** Blocks (up to 4 port checks of [timeoutMs]); call it off the main thread. */
+        fun probe(host: String, hasKey: Boolean, timeoutMs: Int = 1_500, isOpen: (Int) -> Boolean = { port ->
+            try { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), timeoutMs) }; true } catch (error: IOException) { false }
+        }): LgNext {
+            val ssh = isOpen(LgInstaller.PORT)
+            if (ssh && hasKey) return INSTALL
+            val keyServer = isOpen(LgInstaller.KEY_SERVER_PORT)
+            return of(ssh, keyServer, ssh || keyServer || isOpen(3001) || isOpen(3000), hasKey)
+        }
+    }
+}
+
 class LgInstallException(val error: LgInstallError, val detail: String? = null) :
     IOException(if (detail == null) error.name else "${error.name}: $detail")
 
