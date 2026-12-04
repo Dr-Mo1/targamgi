@@ -52,14 +52,14 @@ fun UpdateHost() {
         is UpdateState.Downloading -> UpdateAlert(
             dismiss = stringResource(R.string.cancel), onDismiss = UpdateController::later, dismissible = false,
         ) {
-            val percent = UpdatePolicy.percent(shown.bytes, shown.info.sizeBytes)
+            val percent = UpdatePolicy.percent(shown.bytes, shown.totalBytes)
             Release(shown.info, english, notes = false)
             Text(stringResource(R.string.update_downloading), style = Tokens.Type.body, color = Tokens.Color.secondary)
             LinearProgressIndicator(
                 progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(),
                 color = Tokens.Color.accent, trackColor = Tokens.Color.border,
             )
-            Text(stringResource(R.string.update_progress, percent, UpdatePolicy.megabytes(shown.bytes), UpdatePolicy.megabytes(shown.info.sizeBytes)),
+            Text(stringResource(R.string.update_progress, percent, UpdatePolicy.megabytes(shown.bytes), UpdatePolicy.megabytes(shown.totalBytes)),
                 style = Tokens.Type.caption, color = Tokens.Color.secondary)
         }
         is UpdateState.NeedsPermission -> UpdateAlert(

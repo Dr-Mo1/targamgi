@@ -68,6 +68,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.couchsubs.mobile.BuildConfig
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.account.ActivityLog
+import com.couchsubs.mobile.account.SetupTelemetry
 import com.couchsubs.mobile.remoteplay.PsnPageProblem
 import com.couchsubs.mobile.tv.InstalledTv
 import com.couchsubs.mobile.tv.TvAddress
@@ -250,6 +252,7 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
                         BuildConfig.TV_SAMSUNG_VERSION)
                 }
                 TvAppUpdate.installed(InstalledTv(TvBrand.SAMSUNG, target, version = result.version))
+                ActivityLog.tvInstallResult("samsung", true, "ok")
                 InstallState.Done(result.version, result.installed)
             } catch (error: SamsungInstallException) {
                 // TV'de 26101 kapalıysa 8001'den geliştirici modu yeniden sorulur: neden ayar mı, yeniden başlatma mı (#524).
@@ -261,9 +264,11 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
                         }
                     } ?: SamsungTvInfo(null, null, null, null).refusal(phoneIp, target) // 8001 yanıtsızsa yalnız ağ denetlenir.
                 }
+                ActivityLog.tvInstallResult("samsung", false, SetupTelemetry.samsungReason(error.error, refusal))
                 InstallState.Failed(error.error, error.detail, refusal)
             } catch (error: Exception) {
                 Log.w(TAG, "TV kurulumu başarısız", error)
+                ActivityLog.tvInstallResult("samsung", false, SetupTelemetry.samsungReason(null))
                 InstallState.Failed(null, error.message ?: error.javaClass.simpleName)
             }
         }

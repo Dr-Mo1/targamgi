@@ -42,11 +42,34 @@ class UpdateTest {
             client.use {
                 val reader = it.getInputStream().bufferedReader(Charsets.ISO_8859_1)
                 val path = reader.readLine()?.split(" ")?.getOrNull(1) ?: return
-                while (reader.readLine()?.isNotEmpty() == true) Unit
+                var range: Long? = null
+                while (true) {
+                    val line = reader.readLine()
+                    if (line.isNullOrEmpty()) break
+                    if (line.startsWith("Range:", ignoreCase = true)) range = line.substringAfter("=").substringBefore("-").trim().toLongOrNull()
+                }
+                if (path == "/flaky") return flaky(it, range)
                 val (status, location, body) = routes[path] ?: Triple(404, null, ByteArray(0))
                 val head = "HTTP/1.0 $status X\r\nContent-Length: ${body.size}\r\n" + (location?.let { l -> "Location: $l\r\n" } ?: "") + "\r\n"
                 it.getOutputStream().apply { write(head.toByteArray(Charsets.ISO_8859_1)); write(body); flush() }
             }
+        }
+
+        /** First request promises the whole APK but drops after half; a Range request then gets the rest (206). */
+        var flakyBody = ByteArray(0)
+        val flakyRanges = java.util.concurrent.CopyOnWriteArrayList<Long?>()
+        private fun flaky(client: java.net.Socket, range: Long?) {
+            flakyRanges += range
+            val out = client.getOutputStream()
+            if (range == null) {
+                out.write("HTTP/1.0 200 X\r\nContent-Length: ${flakyBody.size}\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                out.write(flakyBody, 0, flakyBody.size / 2)
+            } else {
+                val rest = flakyBody.copyOfRange(range.toInt(), flakyBody.size)
+                out.write("HTTP/1.0 206 X\r\nContent-Length: ${rest.size}\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                out.write(rest)
+            }
+            out.flush()
         }
 
         fun stop() = socket.close()
@@ -169,6 +192,18 @@ class UpdateTest {
         assertEquals("0.0", UpdatePolicy.megabytes(0))
     }
 
+    @Test
+    fun resumeRequestResponseAndTotalArePureAndDeterministic() {
+        assertNull(UpdateDownload.rangeHeader(0))
+        assertEquals("bytes=1234-", UpdateDownload.rangeHeader(1234))
+        assertEquals(UpdateDownload.ResumeResponse.APPEND, UpdateDownload.resumeResponse(206, rangeRequested = true))
+        assertEquals(UpdateDownload.ResumeResponse.RESTART, UpdateDownload.resumeResponse(200, rangeRequested = true))
+        assertEquals(UpdateDownload.ResumeResponse.RETRY_FROM_ZERO, UpdateDownload.resumeResponse(416, rangeRequested = true))
+        assertNull(UpdateDownload.resumeResponse(416, rangeRequested = false))
+        assertEquals(85_000_000L, UpdateDownload.progressTotal(25_000_000L, 60_000_000L, 84_000_000L))
+        assertEquals(84_000_000L, UpdateDownload.progressTotal(25_000_000L, -1L, 84_000_000L))
+    }
+
     // ---- SHA-256 ----
 
     @Test
@@ -223,7 +258,7 @@ class UpdateTest {
     fun downloadFollowsTheRedirectVerifiesAndReportsProgress() = runBlocking {
         val target = File(dir, "update/app.apk")
         var last = 0L
-        UpdateDownload.downloadVerified(info("/apk"), target) { last = it }
+        UpdateDownload.downloadVerified(info("/apk"), target) { done, _ -> last = done }
         assertEquals(apk.size.toLong(), last)
         assertTrue(target.readBytes().contentEquals(apk))
         assertEquals(listOf("app.apk"), target.parentFile.list()!!.toList()) // no .part left
@@ -256,13 +291,24 @@ class UpdateTest {
     }
 
     @Test
+    fun aDroppedConnectionResumesWithRange() = runBlocking {
+        server.flakyBody = apk
+        val target = File(dir, "app.apk")
+        UpdateDownload.downloadVerified(info("/flaky"), target, retryDelaysMs = LongArray(5))
+        assertTrue(target.readBytes().contentEquals(apk))
+        assertEquals(listOf(null, apk.size / 2L), server.flakyRanges.toList())
+    }
+
+    @Test
     fun httpErrorAndDeadServerAreNetworkErrors() = runBlocking {
         val target = File(dir, "app.apk")
         assertEquals(UpdateFailureKind.NETWORK,
             assertThrows(UpdateException::class.java) { runBlocking { UpdateDownload.downloadVerified(info("/gone"), target) } }.kind)
         server.stop()
         assertEquals(UpdateFailureKind.NETWORK,
-            assertThrows(UpdateException::class.java) { runBlocking { UpdateDownload.downloadVerified(info("/apk"), target, timeoutMs = 500) } }.kind)
+            assertThrows(UpdateException::class.java) {
+                runBlocking { UpdateDownload.downloadVerified(info("/apk"), target, timeoutMs = 500, retryDelaysMs = LongArray(5)) }
+            }.kind)
         assertFalse(target.exists())
     }
 }

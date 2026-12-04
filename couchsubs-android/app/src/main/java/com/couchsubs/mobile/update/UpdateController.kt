@@ -31,7 +31,7 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     /** A newer release exists: the dialog asks "Update now / Later". */
     data class Available(val info: UpdateInfo) : UpdateState
-    data class Downloading(val info: UpdateInfo, val bytes: Long) : UpdateState
+    data class Downloading(val info: UpdateInfo, val bytes: Long, val totalBytes: Long = info.sizeBytes) : UpdateState
     /** "Install unknown apps" is off for this app: the dialog explains and opens that settings page; [UpdateController.onResume] continues. */
     data class NeedsPermission(val info: UpdateInfo) : UpdateState
     /** Session committed; waiting for the system's confirmation screen. */
@@ -61,7 +61,7 @@ object UpdateController {
     /** Own scope so the updater works in rescue mode with Services uninitialized. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Downloaded APKs live only here; the whole folder is wiped on start. */
+    /** Downloaded APKs live only here; a current-version partial download survives restarts. */
     private fun folder(context: Context) = File(context.cacheDir, "update")
 
     private fun channel(context: Context): String = UpdateChannel.normalize(
@@ -83,19 +83,25 @@ object UpdateController {
         dismissedCode = 0
         scope.launch(Dispatchers.IO) {
             // A download or install already under way (activity recreated, process alive) must not lose its file.
-            if (current.value is UpdateState.Idle || current.value is UpdateState.Available || current.value is UpdateState.Failed) cleanup(app)
-            check(app, manual = false)
+            val mayClean = current.value is UpdateState.Idle || current.value is UpdateState.Available || current.value is UpdateState.Failed
+            val result = check(app, manual = false)
+            if (mayClean && result != CheckResult.FAILED) cleanup(app, infoOf(current.value)?.versionCode)
         }
     }
 
-    private fun cleanup(context: Context) {
-        folder(context).listFiles()?.forEach { it.delete() }
+    private fun cleanup(context: Context, currentVersionCode: Int?) {
+        cleanupFiles(context, currentVersionCode)
         try {
             val installer = context.packageManager.packageInstaller
             installer.mySessions.forEach { installer.abandonSession(it.sessionId) }
         } catch (error: RuntimeException) {
             Log.i(TAG, "old install sessions not cleaned: ${error.message}")
         }
+    }
+
+    private fun cleanupFiles(context: Context, currentVersionCode: Int?) {
+        val keep = currentVersionCode?.let { setOf("targamgi-$it.apk", "targamgi-$it.apk.part") }.orEmpty()
+        folder(context).listFiles()?.forEach { if (it.name !in keep) it.delete() }
     }
 
     /**
@@ -149,11 +155,12 @@ object UpdateController {
         val info = infoOf(current.value) ?: return
         if (current.value is UpdateState.Downloading || current.value is UpdateState.Installing) return
         val app = context.applicationContext
+        cleanupFiles(app, info.versionCode)
         work?.cancel()
         work = scope.launch(Dispatchers.IO) { downloadAndInstall(app, info) }
     }
 
-    /** "Later" / "Close" / "Cancel": hides this release until the next cold start unless closing a failure; a running download stops and its file is deleted. */
+    /** "Later" / "Close" / "Cancel": hides this release until the next cold start unless closing a failure; a partial download is retained. */
     fun later() {
         val shown = current.value
         val info = infoOf(shown) ?: return
@@ -171,13 +178,13 @@ object UpdateController {
         val file = File(folder(context), "targamgi-${info.versionCode}.apk")
         current.value = UpdateState.Downloading(info, 0)
         try {
-            var reported = 0L
-            UpdateDownload.downloadVerified(info, file) { done ->
+            var reported = -1L
+            UpdateDownload.downloadVerified(info, file) { done, total ->
                 // About 4 updates per MB is plenty for a progress bar.
-                if (done - reported >= 256 * 1024 || done == info.sizeBytes) {
+                if (reported < 0L || done < reported || done - reported >= 256 * 1024 || done == total) {
                     reported = done
                     // Not after "Later"/"Cancel" already reset the state.
-                    current.update { if (it is UpdateState.Downloading) UpdateState.Downloading(info, done) else it }
+                    current.update { if (it is UpdateState.Downloading) UpdateState.Downloading(info, done, total) else it }
                 }
             }
         } catch (error: UpdateException) {

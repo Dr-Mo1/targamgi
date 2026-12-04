@@ -40,6 +40,8 @@ import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
 import com.couchsubs.mobile.account.SubTvAccount
 import com.couchsubs.mobile.account.SupportContact
+import com.couchsubs.mobile.account.ActivityLog
+import com.couchsubs.mobile.account.SetupTelemetry
 import com.couchsubs.mobile.remoteplay.ConsoleDiscovery
 import com.couchsubs.mobile.remoteplay.ConsoleInfo
 import com.couchsubs.mobile.remoteplay.Registration
@@ -134,11 +136,14 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
             scope.launch {
                 try {
                     settings.console = withContext(Dispatchers.IO) { Registration.register(address, accountId, pin!!) }
+                    ActivityLog.pairResult(true, SetupTelemetry.pairReason(null))
                     onDone()
                 } catch (error: RegistrationException) {
+                    ActivityLog.pairResult(false, SetupTelemetry.pairReason(error.failure))
                     com.couchsubs.mobile.reporting.ProblemReporter.error("ps5.pair", "${error.failure}: ${error.detail.orEmpty()}")
                     problem = failures(error.failure) + (error.detail?.let { " ($it)" } ?: "")
                 } catch (error: Exception) {
+                    ActivityLog.pairResult(false, SetupTelemetry.pairReason(RegistrationFailure.FAILED))
                     com.couchsubs.mobile.reporting.ProblemReporter.error("ps5.pair", error.message)
                     problem = error.message
                 } finally {

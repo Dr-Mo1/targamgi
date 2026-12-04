@@ -100,7 +100,8 @@ object ActivityRules {
     val ALLOWED_TYPES = setOf(
         "app_open", "app_close", "screen", "translate_start", "translate_stop",
         "ps5_connect", "ps5_disconnect", "ps5_error", "setting_change", "error",
-        "update_check", "heartbeat", "subscribe_screen",
+        "update_check", "heartbeat", "subscribe_screen", "psn_result", "psn_skip",
+        "pair_result", "tv_install_result",
     )
 
     /** Strict allowlist of non-personal settings that may be recorded as `setting_change`. */
@@ -497,6 +498,17 @@ object ActivityLog {
     }
 
     fun ps5Error(code: String) = record("ps5_error", mapOf("code" to code.take(64)))
+
+    fun psnResult(ok: Boolean, mode: String, reason: String) =
+        record("psn_result", SetupTelemetry.psnResultData(ok, mode, reason))
+
+    fun psnSkip() = record("psn_skip")
+
+    fun pairResult(ok: Boolean, reason: String) =
+        record("pair_result", SetupTelemetry.pairResultData(ok, reason))
+
+    fun tvInstallResult(brand: String, ok: Boolean, reason: String) =
+        record("tv_install_result", SetupTelemetry.tvInstallResultData(brand, ok, reason))
 
     fun settingChange(key: String, value: String) {
         if (key !in ActivityRules.ALLOWED_SETTING_KEYS) return

@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.account.ActivityLog
+import com.couchsubs.mobile.account.SetupTelemetry
 import com.couchsubs.mobile.tv.InstalledTv
 import com.couchsubs.mobile.tv.TvAddress
 import com.couchsubs.mobile.tv.TvAppUpdate
@@ -102,6 +104,7 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
         val defaultPort = if (wireless) 0 else AdbConnection.DEFAULT_PORT
         val target = AndroidTvInstaller.parseAddress(address, defaultPort)?.takeIf { it.second > 0 }
         if (target == null) {
+            ActivityLog.tvInstallResult("androidtv", false, SetupTelemetry.androidTvReason(AndroidInstallError.UNREACHABLE))
             state = AndroidState.Failed(AndroidInstallError.UNREACHABLE, context.getString(R.string.tvinstall_android_need_port))
             return
         }
@@ -110,6 +113,7 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
             // Eşleme penceresindeki adres yazılmadıysa bağlantı adresiyle aynı TV varsayılır.
             val pair = AndroidTvInstaller.parseAddress(pairAddress, 0)?.takeIf { it.second > 0 }
             if (pair == null) {
+                ActivityLog.tvInstallResult("androidtv", false, SetupTelemetry.androidTvReason(AndroidInstallError.PAIRING_FAILED))
                 state = AndroidState.Failed(AndroidInstallError.PAIRING_FAILED, context.getString(R.string.tvinstall_android_need_pair_port))
                 return
             }
@@ -134,11 +138,14 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                     ).ensureInstalled({ apk.readBytes() }, version, allowReplace)
                 }
                 TvAppUpdate.installed(InstalledTv(TvBrand.ANDROID_TV, target.first, target.second, result.version))
+                ActivityLog.tvInstallResult("androidtv", true, "ok")
                 AndroidState.Done(result.version, result.installed)
             } catch (error: AndroidInstallException) {
+                ActivityLog.tvInstallResult("androidtv", false, SetupTelemetry.androidTvReason(error.error))
                 AndroidState.Failed(error.error, error.detail, error.installedFromPlay)
             } catch (error: Exception) {
                 Log.w(TAG, "Android TV kurulumu başarısız", error)
+                ActivityLog.tvInstallResult("androidtv", false, SetupTelemetry.androidTvReason(null))
                 AndroidState.Failed(null, error.message ?: error.javaClass.simpleName)
             }
         }

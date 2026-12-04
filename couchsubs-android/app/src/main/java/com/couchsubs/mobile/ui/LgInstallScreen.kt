@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.account.ActivityLog
+import com.couchsubs.mobile.account.SetupTelemetry
 import com.couchsubs.mobile.tv.InstalledTv
 import com.couchsubs.mobile.tv.TvAddress
 import com.couchsubs.mobile.tv.TvAppUpdate
@@ -154,6 +156,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                     }
                 }
                 TvAppUpdate.installed(InstalledTv(TvBrand.LG, target, version = result.version))
+                ActivityLog.tvInstallResult("lg", true, "ok")
                 LgState.Done(result.version, result.installed)
             } catch (error: LgInstallException) {
                 // 9922 yanıt vermediyse neden: TV bu adreste mi, geliştirici modu mu kapalı (diğer portlara bakılır).
@@ -161,9 +164,11 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                     runCatching { LgUnreachableReason.probe(target) }.getOrNull()
                         ?.also { InstallLog(logFile).write("9922 yanıt vermedi; TV'nin durumu: $it") }
                 }
+                ActivityLog.tvInstallResult("lg", false, SetupTelemetry.lgReason(error.error, reason))
                 LgState.Failed(error.error, error.detail, reason)
             } catch (error: Exception) {
                 Log.w(TAG, "LG kurulumu başarısız", error)
+                ActivityLog.tvInstallResult("lg", false, SetupTelemetry.lgReason(null))
                 LgState.Failed(null, error.message ?: error.javaClass.simpleName)
             }
         }

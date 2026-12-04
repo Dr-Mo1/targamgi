@@ -76,6 +76,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.account.ActivityLog
+import com.couchsubs.mobile.account.SetupTelemetry
 import com.couchsubs.mobile.remoteplay.PsnAccount
 import com.couchsubs.mobile.remoteplay.PsnAccountException
 import com.couchsubs.mobile.remoteplay.PsnFallback
@@ -128,6 +130,7 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
     // dakikalarca kalınıyordu (yönlendirme yakalanınca sayfanın süre sayacı da durur). Süre dolunca ya da Sony reddedince
     // nedeni anlaşılır biçimde yazılır ve "Yeniden dene" görünür.
     fun finish(redirect: String) {
+        val attemptMode = if (mode == PsnMode.BROWSER) "browser" else "webview"
         tried = redirect
         scope.launch {
             val failure = try {
@@ -136,11 +139,12 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                 val id = withTimeoutOrNull(PsnLoadWatch.TOKEN_TIMEOUT_MS) { work.await() }
                 if (id == null) {
                     work.cancel()
-                    context.getString(R.string.psn_error_timeout)
+                    "timeout" to context.getString(R.string.psn_error_timeout)
                 } else {
                     Services.settings.accountId = id
                     // Kod tek kullanımlıktır: panoda kalırsa sonraki girişte yeniden denenmesin.
                     clearClipIf(context, redirect)
+                    ActivityLog.psnResult(true, attemptMode, "ok")
                     onDone()
                     null
                 }
@@ -148,13 +152,14 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                 throw error
             } catch (error: PsnAccountException) {
                 Log.w(TAG, "PSN girişi tamamlanmadı", error)
-                loginFailureText(context, error)
+                SetupTelemetry.psnLoginReason(error.failure, error.status) to loginFailureText(context, error)
             } catch (error: Exception) {
                 Log.w(TAG, "PSN girişi tamamlanmadı", error)
-                error.message ?: error.javaClass.simpleName
+                "crashed" to (error.message ?: error.javaClass.simpleName)
             }
             if (failure != null) {
-                problem = failure
+                ActivityLog.psnResult(false, attemptMode, failure.first)
+                problem = failure.second
                 mode = PsnMode.INTRO
             }
         }
@@ -172,7 +177,9 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
         PsnMode.INTRO -> {
             // Uygulama içi sayfa bu telefonda bir kez açılmadıysa ana düğme tarayıcı sekmesidir (uygulama içi deneme ikincil).
             val browserFirst = PsnFallback.browserFirst(null, Services.settings.psnWebFailed)
-            ScreenScaffold(top = { TopBar(onBack = onBack) { SkipAction(onSkip) } }, bottom = {
+            ScreenScaffold(top = { TopBar(onBack = onBack) {
+                SkipAction(onSkip?.let { skip -> { ActivityLog.psnSkip(); skip() } })
+            } }, bottom = {
                 GhostButton(stringResource(R.string.psn_why)) { why = true }
                 if (browserFirst) {
                     GhostButton(stringResource(R.string.psn_use_inapp)) {
@@ -323,7 +330,10 @@ private fun PsnWebLogin(
 
     fun fail(problem: PsnPageProblem, detail: String?) {
         Log.w(TAG, "Giriş sayfası açılamadı: $problem ${detail ?: ""}")
-        if (failure == null) failure = problem to detail
+        if (failure == null) {
+            failure = problem to detail
+            ActivityLog.psnResult(false, "webview", SetupTelemetry.psnPageReason(problem, detail))
+        }
         // Bu telefonda uygulama içi sayfa açılmadı: sonraki girişte tarayıcı ana düğme olur.
         if (PsnFallback.blamesWebView(problem)) Services.settings.psnWebFailed = true
     }

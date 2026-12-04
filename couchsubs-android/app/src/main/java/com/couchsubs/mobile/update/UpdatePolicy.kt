@@ -5,10 +5,12 @@
 package com.couchsubs.mobile.update
 
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -253,6 +255,23 @@ object UpdatePolicy {
 object UpdateDownload {
     /** The app's own agent (see [AppUserAgent]): update.json on dl.subtv.app and the APK download both go through [open]. */
     private const val USER_AGENT = com.couchsubs.mobile.translation.AppUserAgent.VALUE
+    const val MAX_NETWORK_RETRIES = 5
+    private val RETRY_DELAYS_MS = longArrayOf(2_000, 5_000, 10_000, 20_000, 30_000)
+
+    enum class ResumeResponse { APPEND, RESTART, RETRY_FROM_ZERO }
+
+    fun rangeHeader(partLength: Long): String? = partLength.takeIf { it > 0L }?.let { "bytes=$it-" }
+
+    fun resumeResponse(status: Int, rangeRequested: Boolean): ResumeResponse? = when (status) {
+        HttpURLConnection.HTTP_PARTIAL -> ResumeResponse.APPEND
+        HttpURLConnection.HTTP_OK -> ResumeResponse.RESTART
+        416 -> ResumeResponse.RETRY_FROM_ZERO.takeIf { rangeRequested }
+        else -> null
+    }
+
+    /** Total shown by the progress UI: bytes already saved plus the response's remaining Content-Length. */
+    fun progressTotal(partLength: Long, remainingContentLength: Long, expectedSize: Long): Long =
+        if (remainingContentLength >= 0L) partLength + remainingContentLength else expectedSize
 
     /** GitHub answers release asset URLs with a redirect to objects.githubusercontent.com; HttpURLConnection follows it (https to https). */
     private fun open(url: String, timeoutMs: Int): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -290,51 +309,124 @@ object UpdateDownload {
     }
 
     /**
-     * Downloads [info]'s APK to [target], checking size and SHA-256 while streaming. An already complete, matching file is
-     * kept as is. On any problem nothing is left behind (partial file and bad file are deleted) and an [UpdateException]
-     * says why; cancelling the coroutine also removes the partial file. [onProgress] gets the bytes written so far.
+     * Downloads [info]'s APK to [target], resuming [target].part with HTTP Range. Network failures and cancellation keep the
+     * partial file; only a final size/hash failure removes it. [onProgress] gets bytes saved and the response-derived total.
      */
-    suspend fun downloadVerified(info: UpdateInfo, target: File, timeoutMs: Int = UpdatePolicy.DOWNLOAD_TIMEOUT_MS, onProgress: (Long) -> Unit = {}) {
+    suspend fun downloadVerified(
+        info: UpdateInfo,
+        target: File,
+        timeoutMs: Int = UpdatePolicy.DOWNLOAD_TIMEOUT_MS,
+        retryDelaysMs: LongArray = RETRY_DELAYS_MS,
+        onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+    ) {
         if (UpdatePolicy.matches(target, info)) {
-            onProgress(info.sizeBytes)
+            onProgress(info.sizeBytes, info.sizeBytes)
             return
         }
         target.delete()
         target.parentFile?.mkdirs()
         val part = File(target.path + ".part")
-        try {
+        if (part.length() > info.sizeBytes) {
+            part.delete()
+            throw UpdateException(UpdateFailureKind.SIZE, "partial file is larger than ${info.sizeBytes} bytes")
+        }
+        if (part.length() == info.sizeBytes) {
+            if (UpdatePolicy.sha256Hex(part) != info.sha256) {
+                part.delete()
+                throw UpdateException(UpdateFailureKind.HASH, "SHA-256 mismatch")
+            }
+            Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            onProgress(info.sizeBytes, info.sizeBytes)
+            return
+        }
+
+        var retries = 0
+        while (true) {
+            try {
+                downloadAttempt(info, part, timeoutMs, onProgress)
+                val done = part.length()
+                if (done < info.sizeBytes) {
+                    part.delete()
+                    throw UpdateException(UpdateFailureKind.SIZE, "$done of ${info.sizeBytes} bytes")
+                }
+                if (done > info.sizeBytes) {
+                    part.delete()
+                    throw UpdateException(UpdateFailureKind.SIZE, "more than ${info.sizeBytes} bytes")
+                }
+                if (UpdatePolicy.sha256Hex(part) != info.sha256) {
+                    part.delete()
+                    throw UpdateException(UpdateFailureKind.HASH, "SHA-256 mismatch")
+                }
+                Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                onProgress(info.sizeBytes, info.sizeBytes)
+                return
+            } catch (error: IOException) {
+                val wrapped = UpdateException(UpdateFailureKind.NETWORK, error.message ?: error.javaClass.simpleName, error)
+                if (retries >= MAX_NETWORK_RETRIES) throw wrapped
+            } catch (error: UpdateException) {
+                if (error.kind != UpdateFailureKind.NETWORK) {
+                    if (error.kind == UpdateFailureKind.SIZE || error.kind == UpdateFailureKind.HASH) part.delete()
+                    throw error
+                }
+                val status = error.httpStatus
+                val retryable = status == null || status == 408 || status == 425 || status == 429 || status in 500..599
+                if (!retryable || retries >= MAX_NETWORK_RETRIES) throw error
+            }
+            delay(retryDelaysMs.getOrElse(retries) { RETRY_DELAYS_MS[retries] })
+            retries++
+        }
+    }
+
+    private suspend fun downloadAttempt(
+        info: UpdateInfo,
+        part: File,
+        timeoutMs: Int,
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        var retriedFromZero = false
+        while (true) {
+            var start = part.length()
+            val range = rangeHeader(start)
             val connection = open(info.apkUrl, timeoutMs)
+            if (range != null) connection.setRequestProperty("Range", range)
             try {
                 val status = connection.responseCode
-                if (status != 200) throw UpdateException(UpdateFailureKind.NETWORK, "HTTP $status", httpStatus = status)
-                val digest = MessageDigest.getInstance("SHA-256")
-                var done = 0L
+                when (resumeResponse(status, range != null)) {
+                    ResumeResponse.RETRY_FROM_ZERO -> {
+                        if (retriedFromZero) throw UpdateException(UpdateFailureKind.NETWORK, "HTTP 416", httpStatus = 416)
+                        part.delete()
+                        onProgress(0L, info.sizeBytes)
+                        retriedFromZero = true
+                        continue
+                    }
+                    ResumeResponse.RESTART -> start = 0L
+                    ResumeResponse.APPEND -> Unit
+                    null -> throw UpdateException(UpdateFailureKind.NETWORK, "HTTP $status", httpStatus = status)
+                }
+
+                val total = progressTotal(start, connection.contentLengthLong, info.sizeBytes)
+                onProgress(start, total)
                 connection.inputStream.use { input ->
-                    part.outputStream().use { output ->
+                    FileOutputStream(part, start > 0L).use { output ->
                         val buffer = ByteArray(64 * 1024)
+                        var done = start
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
                             output.write(buffer, 0, count)
-                            digest.update(buffer, 0, count)
                             done += count
-                            // More bytes than published: stop right away instead of filling the cache.
                             if (done > info.sizeBytes) throw UpdateException(UpdateFailureKind.SIZE, "more than ${info.sizeBytes} bytes")
-                            onProgress(done)
+                            onProgress(done, total)
                         }
+                        // Connection closed before the promised length: keep the .part and resume, not a SIZE failure.
+                        if (done < total) throw IOException("stream ended at $done of $total bytes")
                     }
                 }
-                if (done != info.sizeBytes) throw UpdateException(UpdateFailureKind.SIZE, "$done of ${info.sizeBytes} bytes")
-                if (UpdatePolicy.hex(digest.digest()) != info.sha256) throw UpdateException(UpdateFailureKind.HASH, "SHA-256 mismatch")
-                Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                return
             } finally {
                 connection.disconnect()
             }
-        } catch (error: IOException) {
-            throw UpdateException(UpdateFailureKind.NETWORK, error.message ?: error.javaClass.simpleName, error)
-        } finally {
-            part.delete()
         }
     }
 }
