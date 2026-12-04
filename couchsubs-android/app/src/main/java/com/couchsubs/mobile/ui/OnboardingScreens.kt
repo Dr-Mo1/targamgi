@@ -54,6 +54,7 @@ import com.couchsubs.mobile.tv.TvBrand
 import com.couchsubs.mobile.tv.TvDiscovery
 import com.couchsubs.mobile.core.ManualAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -113,12 +114,23 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
     var addressError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val failures = registrationErrors()
+    var onWifi by remember { mutableStateOf(onLocalNetwork(context)) }
+    // Live ticks: keep looking (Wi-Fi and the PS5) until the PS5 answers, so turning it on or joining Wi-Fi ticks by itself.
     LaunchedEffect(Unit) {
-        consoles = withContext(Dispatchers.IO) { ConsoleDiscovery.discover(null, 3000) }
-        if (host.isEmpty()) consoles?.firstOrNull()?.let { host = it.host }
-        if (consoles.isNullOrEmpty()) manual = true
+        while (true) {
+            onWifi = onLocalNetwork(context)
+            val list = withContext(Dispatchers.IO) { ConsoleDiscovery.discover(null, 3000) }
+            if (host.isEmpty()) list.firstOrNull()?.let { host = it.host }
+            consoles = list
+            if (list.isNotEmpty()) break
+            manual = true
+            delay(3000)
+        }
     }
     val pin = Registration.parsePin(code)
+    val found = !consoles.isNullOrEmpty()
+    val consoleKnown = found || (manual && ManualAddress.normalize(host) != null)
+    val next = PairNext.of(onWifi || found, consoleKnown, pin != null)
     ScreenScaffold(top = { TopBar(onBack = onBack) { SkipAction(onSkip) } }, bottom = {
         if (!manual) GhostButton(stringResource(R.string.pair_not_found)) { manual = true }
         PrimaryButton(stringResource(R.string.pair_button), enabled = !working && pin != null && host.isNotBlank()) {
@@ -155,8 +167,19 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
         Heading(stringResource(R.string.pair_title), step = stringResource(R.string.setup_step, 2))
         // 2.4 GHz Wi-Fi is crowded and slow: the video from the PS5 arrives late and so do the subtitles.
         if (wifiMhz != null && wifiMhz in 2400..2500) NoteTile(stringResource(R.string.pair_wifi_24ghz))
+        // Ticks first, then only what is needed now (like the Samsung/LG screens).
+        Tile(Modifier.fillMaxWidth()) {
+            ChecklistRow(onWifi || found, stringResource(R.string.pair_live_wifi))
+            ChecklistRow(consoleKnown, stringResource(R.string.pair_live_found))
+            ChecklistRow(pin != null, stringResource(R.string.pair_live_code))
+        }
         Text(
-            stringResource(R.string.pair_body),
+            stringResource(when (next) {
+                PairNext.WIFI -> R.string.pair_now_wifi
+                PairNext.FIND -> if (consoles == null) R.string.pair_searching else R.string.pair_now_find
+                PairNext.CODE -> R.string.pair_now_code
+                PairNext.PAIR -> R.string.pair_now_pair
+            }),
             style = Tokens.Type.body.copy(
                 fontSize = (Tokens.Type.body.fontSize.value + 5f).sp,
                 lineHeight = 28.sp,
@@ -197,6 +220,30 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
 }
 
 private fun Modifier.matchParentSizeCompat() = this.fillMaxWidth().height(48.dp)
+
+/** What the pairing screen asks for now. A PS5 that answered proves the network, so a found console skips the Wi-Fi ask. */
+internal enum class PairNext {
+    WIFI, FIND, CODE, PAIR;
+
+    companion object {
+        fun of(onNetwork: Boolean, consoleKnown: Boolean, codeComplete: Boolean): PairNext = when {
+            consoleKnown && codeComplete -> PAIR
+            consoleKnown -> CODE
+            !onNetwork -> WIFI
+            else -> FIND
+        }
+    }
+}
+
+/** Wi-Fi or Ethernet: the PS5 can only be found on the local network (mobile data never sees it). */
+private fun onLocalNetwork(context: android.content.Context): Boolean = try {
+    val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+    val caps = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+    caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+} catch (error: RuntimeException) {
+    true // unknown: do not block or nag; the PS5 search still decides
+}
 
 /** Kayıt hatalarının Türkçesi (Windows'taki iletilerle aynı anlam). */
 @Composable

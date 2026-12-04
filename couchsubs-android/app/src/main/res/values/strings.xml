@@ -104,7 +104,13 @@
     <string name="psn_problem_other">حدث خطأ أثناء تحميل الصفحة.</string>
     <string name="pair_title">ربط جهاز بلايستيشن 5</string>
     <string name="pair_hide_status">لإخفاء إشعار اتصال التشغيل عن بُعد: فعّل إخفاء حالة الاتصال من إعدادات التشغيل عن بُعد على بلايستيشن 5 للحسابين الأساسي والثانوي.</string>
-    <string name="pair_body">على جهاز البلايستيشن: الإعدادات ← النظام ← التشغيل عن بُعد ← ربط جهاز</string>
+    <string name="pair_now_code">على بلايستيشن 5 ادخل بالحساب الذي سجّلت به هنا، ثم: الإعدادات ← النظام ← التشغيل عن بُعد ← ربط جهاز</string>
+    <string name="pair_now_wifi">صِل الهاتف بشبكة الواي فاي نفسها التي يتصل بها بلايستيشن 5.</string>
+    <string name="pair_now_find">شغّل بلايستيشن 5 على الشبكة نفسها، أو اكتب عنوانه بالأسفل.</string>
+    <string name="pair_now_pair">اضغط «ربط».</string>
+    <string name="pair_live_wifi">الهاتف متصل بشبكة واي فاي</string>
+    <string name="pair_live_found">تم تحديد جهاز بلايستيشن 5</string>
+    <string name="pair_live_code">تم إدخال رمز الربط</string>
     <string name="pair_searching">جارٍ البحث عن بلايستيشن 5…</string>
     <string name="pair_address">عنوان بلايستيشن 5، مثل 192.168.1.20</string>
     <string name="pair_code">رمز الربط</string>
@@ -546,7 +552,10 @@
     <string name="tvinstall_android_pair_code">رمز الربط (6 أرقام؛ اتركه فارغًا إذا سبق الربط)</string>
     <string name="tvinstall_android_need_port">أدخل المنفذ الظاهر أعلى شاشة التصحيح اللاسلكي، مثل 192.168.1.20:41235.</string>
     <string name="tvinstall_android_need_pair_port">أدخل عنوان الشبكة والمنفذ من نافذة رمز الربط، مثل 192.168.1.20:37099.</string>
-    <string name="tvinstall_android_steps_title">تفعيل تصحيح الأخطاء على التلفزيون</string>
+    <string name="tvinstall_android_live_tv">تم تحديد التلفزيون</string>
+    <string name="tvinstall_android_live_debug">تصحيح الأخطاء مفعّل على التلفزيون</string>
+    <string name="tvinstall_android_live_wireless">تم إدخال عنوان التصحيح اللاسلكي ومنفذه</string>
+    <string name="tvinstall_android_live_code">تم إدخال رمز الربط ومنفذه</string>
     <string name="tvinstall_android_step1">1. افتح الإعدادات ← النظام ← حول. اضغط على إصدار نظام أندرويد تي في سبع مرات لتفعيل خيارات المطوّر.</string>
     <string name="tvinstall_android_step2">2. فعّل تصحيح يو إس بي من خيارات المطوّر، وكذلك تصحيح الشبكة إن وُجد.</string>
     <string name="tvinstall_android_step3">3. اضغط تثبيت وفتح. وافق على تصحيح يو إس بي على التلفزيون. إذا تعذّر الاتصال، جرّب التصحيح اللاسلكي.</string>
@@ -1077,6 +1086,7 @@
     <string name="help_button">أحتاج مساعدة</string>
     <string name="help_message">مرحبًا، أحتاج مساعدة في إعداد ترجمجي.</string>
     <string name="help_step_pair">الخطوة: ربط البلايستيشن</string>
+    <string name="help_step_psn">الخطوة: تسجيل الدخول إلى حساب سوني</string>
     <string name="help_step_tv">الخطوة: تثبيت تطبيق التلفزيون (%1$s)</string>
     <string name="help_phone">الهاتف: %1$s</string>
     <string name="help_account">رقم الحساب: %1$s</string>

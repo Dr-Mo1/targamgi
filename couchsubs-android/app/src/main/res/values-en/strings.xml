@@ -106,7 +106,13 @@
     <string name="psn_problem_other">Something went wrong while loading the page.</string>
     <string name="pair_title">Link your PS5</string>
     <string name="pair_hide_status">To hide the \"Remote Play connected\" message on the screen: on the PS5, go to Settings › System › Remote Play and turn on Hide Remote Play Connection Status Pop-Up. Do it for both your main account and the second account.</string>
-    <string name="pair_body">On the PlayStation: Settings → System → Remote Play → Link Device</string>
+    <string name="pair_now_code">On the PS5, sign in with the account you used here, then: Settings → System → Remote Play → Link Device</string>
+    <string name="pair_now_wifi">Connect the phone to the same Wi-Fi as the PS5.</string>
+    <string name="pair_now_find">Turn on the PS5 on the same network, or type its address below.</string>
+    <string name="pair_now_pair">Tap “Pair”.</string>
+    <string name="pair_live_wifi">The phone is on Wi-Fi</string>
+    <string name="pair_live_found">PS5 selected</string>
+    <string name="pair_live_code">Pairing code entered</string>
     <string name="pair_searching">Looking for PS5…</string>
     <string name="pair_address">PS5 address (e.g. 192.168.1.20)</string>
     <string name="pair_code">Pairing code</string>
@@ -541,7 +547,10 @@
     <string name="tvinstall_android_pair_code">Pairing code (6 digits; leave empty if already paired)</string>
     <string name="tvinstall_android_need_port">With wireless debugging, type the TV\'s port too: the “IP address &amp; Port” at the top of the TV\'s Wireless debugging screen (e.g. 192.168.1.20:41235).</string>
     <string name="tvinstall_android_need_pair_port">Next to the pairing code, type the IP address and port from the pairing window too (e.g. 192.168.1.20:37099).</string>
-    <string name="tvinstall_android_steps_title">Turn on debugging on the TV</string>
+    <string name="tvinstall_android_live_tv">TV selected</string>
+    <string name="tvinstall_android_live_debug">Debugging is on on the TV</string>
+    <string name="tvinstall_android_live_wireless">Wireless debugging address and port entered</string>
+    <string name="tvinstall_android_live_code">Pairing code and its port entered</string>
     <string name="tvinstall_android_step1">1. Turn on developer options: on the TV, open Settings › System (or Device Preferences) › About and press the Android TV OS build row 7 times.</string>
     <string name="tvinstall_android_step2">2. In Settings › System › Developer options, turn on USB debugging. Some TVs also have “Network debugging” or “ADB over network”; turn that on too.</string>
     <string name="tvinstall_android_step3">3. Press Install and open, then approve debugging on the TV or try Wireless debugging if the connection fails.</string>
@@ -1063,6 +1072,7 @@
     <string name="help_button">I need help</string>
     <string name="help_message">Hello, I need help setting up SubTV.</string>
     <string name="help_step_pair">Step: PlayStation pairing</string>
+    <string name="help_step_psn">Step: signing in to Sony</string>
     <string name="help_step_tv">Step: TV app install (%1$s)</string>
     <string name="help_phone">Phone: %1$s</string>
     <string name="help_account">Account number: %1$s</string>

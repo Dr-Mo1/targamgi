@@ -207,15 +207,31 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
         }
 
-        Tile(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.tvinstall_android_steps_title), style = Tokens.Type.headline, color = Tokens.Color.text)
-            Text(stringResource(R.string.tvinstall_android_step1), style = Tokens.Type.body, color = Tokens.Color.secondary)
-            if (wireless) {
-                Text(stringResource(R.string.tvinstall_android_wireless_step2), style = Tokens.Type.body, color = Tokens.Color.secondary)
-                Text(stringResource(R.string.tvinstall_android_wireless_step3), style = Tokens.Type.body, color = Tokens.Color.secondary)
-            } else {
-                Text(stringResource(R.string.tvinstall_android_step2), style = Tokens.Type.body, color = Tokens.Color.secondary)
-                Text(stringResource(R.string.tvinstall_android_step3), style = Tokens.Type.body, color = Tokens.Color.secondary)
+        // Ticks first, then only the step for the first missing tick (like Samsung/LG; all steps at once was a wall of text).
+        if (!working && state !is AndroidState.Done) {
+            val tvKnown = AndroidTvInstaller.parseAddress(address) != null
+            val debugOn = candidates?.firstOrNull { it.host == AndroidTvInstaller.parseAddress(address)?.first }?.legacyAdbReachable == true
+            val portGiven = (AndroidTvInstaller.parseAddress(address, 0)?.second ?: 0) > 0
+            val pairReady = pairCode.length == 6 && (AndroidTvInstaller.parseAddress(pairAddress, 0)?.second ?: 0) > 0
+            val next = AndroidTvNext.of(tvKnown, wireless, debugOn, portGiven, pairReady)
+            Tile(Modifier.fillMaxWidth()) {
+                ChecklistRow(tvKnown, stringResource(R.string.tvinstall_android_live_tv))
+                if (wireless) {
+                    ChecklistRow(portGiven, stringResource(R.string.tvinstall_android_live_wireless))
+                    ChecklistRow(pairReady, stringResource(R.string.tvinstall_android_live_code))
+                } else ChecklistRow(debugOn, stringResource(R.string.tvinstall_android_live_debug))
+            }
+            Tile(Modifier.fillMaxWidth(), style = TileStyle.ACTIVE) {
+                TileLabel(stringResource(R.string.tvinstall_lg_now_title))
+                val steps = when (next) {
+                    AndroidTvNext.FIND -> listOf(if (candidates == null) R.string.tvinstall_searching else R.string.tvinstall_android_none)
+                    AndroidTvNext.DEBUG -> listOf(R.string.tvinstall_android_step1, R.string.tvinstall_android_step2)
+                    AndroidTvNext.WIRELESS_ADDRESS -> listOf(R.string.tvinstall_android_step1, R.string.tvinstall_android_wireless_step2)
+                    AndroidTvNext.WIRELESS_PAIR -> listOf(R.string.tvinstall_android_wireless_step3)
+                    AndroidTvNext.INSTALL -> listOf(R.string.tvinstall_android_step3)
+                }
+                // The step strings are numbered for the old all-at-once list; one at a time they read better without the number.
+                steps.forEach { Text(stringResource(it).replace(Regex("^\\d+\\.\\s*"), ""), style = Tokens.Type.body, color = Tokens.Color.text) }
             }
         }
 
@@ -297,4 +313,19 @@ private suspend fun findAndroidTvs(phoneIp: String?): List<AndroidCandidate> = w
     val named = dial.associate { it.host to it.name }
     (named.keys + open).distinct().map { AndroidCandidate(it, named[it] ?: "Android TV", it in open) }
         .sortedByDescending { it.legacyAdbReachable }
+}
+
+/** The one step the Android TV screen asks for now, from what the screen already knows (no new probe). */
+internal enum class AndroidTvNext {
+    FIND, DEBUG, WIRELESS_ADDRESS, WIRELESS_PAIR, INSTALL;
+
+    companion object {
+        fun of(tvKnown: Boolean, wireless: Boolean, debugOn: Boolean, portGiven: Boolean, pairReady: Boolean): AndroidTvNext = when {
+            !tvKnown -> FIND
+            wireless && !portGiven -> WIRELESS_ADDRESS
+            wireless && !pairReady -> WIRELESS_PAIR
+            !wireless && !debugOn -> DEBUG
+            else -> INSTALL
+        }
+    }
 }

@@ -208,6 +208,8 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                     NoteTile(stringResource(R.string.psn_failed, it))
                     if (!browserFirst) GhostButton(stringResource(R.string.psn_browser)) { openBrowser() }
                 }
+                // 4 of 22 new users stopped on this step (12-04): WhatsApp with the step and the error, like the pairing screen.
+                NeedHelpButton(stringResource(R.string.help_step_psn), problem)
             }
             if (why) InfoDialog(stringResource(R.string.psn_why), stringResource(R.string.psn_why_body)) { why = false }
             if (createAccount) AlertDialog(
@@ -470,6 +472,9 @@ private fun PsnWebLogin(
                                 GhostButton(stringResource(R.string.psn_browser), onClick = onBrowser)
                             }
                         }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            NeedHelpButton(stringResource(R.string.help_step_psn), failures(problem) + (detail?.let { " ($it)" } ?: ""))
+                        }
                     }
                 }
             }
@@ -680,6 +685,12 @@ private fun PsnBrowserLogin(
             Field(text, { text = it }, stringResource(R.string.psn_browser_field), keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
             if (text.isNotBlank() && redirect == null) NoteTile(stringResource(R.string.psn_browser_wrong))
         }
+        NeedHelpButton(stringResource(R.string.help_step_psn), when {
+            browserUnavailable -> stringResource(R.string.psn_browser_unavailable)
+            clipboardUnavailable -> stringResource(R.string.psn_clipboard_unavailable)
+            text.isNotBlank() && redirect == null -> stringResource(R.string.psn_browser_wrong)
+            else -> null
+        })
     }
 }
 
