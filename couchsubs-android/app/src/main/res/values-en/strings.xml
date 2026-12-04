@@ -93,6 +93,10 @@
     <string name="psn_browser_google">Use the phone browser to sign in with Google.</string>
     <string name="psn_browser_field">Page address</string>
     <string name="psn_browser_wrong">Copy the redirect page address after completing sign-in and paste it here.</string>
+    <string name="psn_setup_later">Set up PS5 later</string>
+    <string name="psn_setup_required">Sign-in and PS5 pairing are required before translation can start.</string>
+    <string name="psn_browser_unavailable">Couldn\'t open a browser. Install or enable one, then try again.</string>
+    <string name="psn_clipboard_unavailable">Couldn\'t read the clipboard. Paste the page address manually.</string>
     <string name="psn_problem_offline">Couldn\'t reach the internet or Sony. Check your connection.</string>
     <string name="psn_problem_timeout">The page took too long to open.</string>
     <string name="psn_problem_ssl">Check the date and time, then retry the secure connection.</string>

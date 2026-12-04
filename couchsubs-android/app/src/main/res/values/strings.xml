@@ -91,6 +91,10 @@
     <string name="psn_browser_google">استخدم متصفح الهاتف لتسجيل الدخول عبر جوجل.</string>
     <string name="psn_browser_field">عنوان الصفحة</string>
     <string name="psn_browser_wrong">انسخ عنوان صفحة إعادة التوجيه التي تظهر بعد اكتمال تسجيل الدخول، ثم الصقه هنا.</string>
+    <string name="psn_setup_later">إعداد بلايستيشن 5 لاحقًا</string>
+    <string name="psn_setup_required">يلزم تسجيل الدخول وربط بلايستيشن 5 لبدء الترجمة.</string>
+    <string name="psn_browser_unavailable">تعذّر فتح متصفح. ثبّت متصفحًا أو فعّله ثم أعد المحاولة.</string>
+    <string name="psn_clipboard_unavailable">تعذّرت قراءة الحافظة. الصق عنوان الصفحة يدويًا.</string>
     <string name="psn_problem_offline">تحقق من اتصال الإنترنت وإمكانية الوصول إلى صفحة سوني.</string>
     <string name="psn_problem_timeout">انتهت مهلة تحميل الصفحة.</string>
     <string name="psn_problem_ssl">تعذّر إنشاء اتصال آمن. تحقق من الوقت والتاريخ.</string>

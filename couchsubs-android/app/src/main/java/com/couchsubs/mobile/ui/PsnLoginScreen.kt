@@ -176,9 +176,12 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
     when (mode) {
         PsnMode.INTRO -> {
             // Uygulama içi sayfa bu telefonda bir kez açılmadıysa ana düğme tarayıcı sekmesidir (uygulama içi deneme ikincil).
+            // Uygulama içi sayfa yönlendirmeyi kendisi yakalar; tarayıcıda kullanıcı adresi kopyalamak zorunda, bu yüzden herkese ana yol değil.
             val browserFirst = PsnFallback.browserFirst(null, Services.settings.psnWebFailed)
             ScreenScaffold(top = { TopBar(onBack = onBack) {
-                SkipAction(onSkip?.let { skip -> { ActivityLog.psnSkip(); skip() } })
+                onSkip?.let { skip ->
+                    GhostButton(stringResource(R.string.psn_setup_later)) { ActivityLog.psnSkip(); skip() }
+                }
             } }, bottom = {
                 GhostButton(stringResource(R.string.psn_why)) { why = true }
                 if (browserFirst) {
@@ -200,6 +203,7 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                 GhostButton(stringResource(R.string.psn_create_account)) { createAccount = true }
             }) {
                 Heading(stringResource(R.string.psn_title), stringResource(R.string.psn_body), stringResource(R.string.setup_step, 1))
+                NoteTile(stringResource(R.string.psn_setup_required), Tokens.Color.secondary)
                 problem?.let {
                     NoteTile(stringResource(R.string.psn_failed, it))
                     if (!browserFirst) GhostButton(stringResource(R.string.psn_browser)) { openBrowser() }
@@ -238,8 +242,9 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
             opened = opened,
             onRedirect = ::finish,
             onOpen = {
-                opened = true
-                openInBrowser(context)
+                val success = openInBrowser(context)
+                opened = success
+                success
             },
             onClose = { mode = PsnMode.INTRO },
         )
@@ -262,10 +267,11 @@ private fun loginFailureText(context: Context, error: PsnAccountException): Stri
 private fun clipboard(context: Context) = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
 
 /** Panodaki ilk öğenin metni; pano okunamazsa (odak yok, üretici kısıtı) null. */
-private fun readClip(context: Context): String? = try {
+private fun readClip(context: Context, onError: (() -> Unit)? = null): String? = try {
     clipboard(context)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
 } catch (error: RuntimeException) {
     Log.w(TAG, "Pano okunamadı", error)
+    onError?.invoke()
     null
 }
 
@@ -285,15 +291,16 @@ private fun clearClipIf(context: Context, redirect: String) {
  * cache), so this is the plain ACTION_VIEW intent plus the Custom Tabs "session" extra that CustomTabsIntent.Builder().build()
  * adds: Chrome and other Custom Tabs browsers show it as a tab with the ⋮ menu ("Copy link"); any other browser just opens the page.
  */
-private fun openInBrowser(context: Context, url: String = PsnAccount.authorizeUrl) {
+private fun openInBrowser(context: Context, url: String = PsnAccount.authorizeUrl): Boolean =
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
             .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
     } catch (error: ActivityNotFoundException) {
         Log.w(TAG, "Tarayıcı bulunamadı", error)
+        false
     }
-}
 
 /**
  * Uygulama içi giriş: WebView + yükleme göstergesi + hata durumu. "Tarayıcıda aç" ve "Kapat" en baştan, yükleme
@@ -622,10 +629,12 @@ private fun PsnBrowserLogin(
     tried: String?,
     opened: Boolean,
     onRedirect: (String) -> Unit,
-    onOpen: () -> Unit,
+    onOpen: () -> Boolean,
     onClose: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
+    var browserUnavailable by rememberSaveable { mutableStateOf(false) }
+    var clipboardUnavailable by rememberSaveable { mutableStateOf(false) }
     val redirect = PsnAccount.redirectFromText(text)
     val context = LocalContext.current
     // Android 10'dan beri pano yalnız pencere odaktayken okunabilir: tarayıcıdan dönüp pencere odak alınca bakılır. Odak olayı
@@ -640,21 +649,27 @@ private fun PsnBrowserLogin(
     }
     LaunchedEffect(focused, resumes, opened) {
         if (!focused || !opened) return@LaunchedEffect
-        val found = readClip(context)?.let(PsnAccount::redirectFromText)?.takeIf { it != tried } ?: return@LaunchedEffect
+        val found = readClip(context) { clipboardUnavailable = true }
+            ?.let(PsnAccount::redirectFromText)?.takeIf { it != tried } ?: return@LaunchedEffect
         Log.i(TAG, "Panoda yönlendirme adresi bulundu")
         text = found
         onRedirect(found)
     }
+    fun open() {
+        browserUnavailable = !onOpen()
+    }
     ScreenScaffold(top = { TopBar(onBack = onClose) }, bottom = {
         if (opened) {
-            GhostButton(stringResource(R.string.psn_browser_reopen), onClick = onOpen)
+            GhostButton(stringResource(R.string.psn_browser_reopen)) { open() }
             PrimaryButton(stringResource(R.string.next), enabled = redirect != null) { redirect?.let(onRedirect) }
         } else {
-            PrimaryButton(stringResource(R.string.psn_browser_open), onClick = onOpen)
+            PrimaryButton(stringResource(R.string.psn_browser_open)) { open() }
         }
     }) {
         Heading(stringResource(R.string.psn_browser_title), stringResource(R.string.psn_browser_body))
         if (viaGoogle) NoteTile(stringResource(R.string.psn_browser_google), Tokens.Color.secondary)
+        if (browserUnavailable) NoteTile(stringResource(R.string.psn_browser_unavailable))
+        if (clipboardUnavailable) NoteTile(stringResource(R.string.psn_clipboard_unavailable))
         Tile(Modifier.fillMaxWidth()) {
             StepRow(1, stringResource(R.string.psn_step_1))
             StepRow(2, stringResource(R.string.psn_step_2))
