@@ -86,6 +86,17 @@ class LgKeeperRule(private val now: () -> Long = { System.currentTimeMillis() })
             appId.startsWith("com.webos.app.hdmi") || appId.startsWith("com.webos.app.externalinput") || appId == "com.webos.app.livetv"
 
         fun isConsoleInput(appId: String, port: Int?) = port != null && port in 1..4 && appId == "com.webos.app.hdmi$port"
+
+        /**
+         * The HDMI input the TV went to when it is not the one the TV app shows (else null). The app is relaunched with it
+         * (`seenInput`): TV app 0.9.131+ moves to that input when it sees it twice, so a wrong saved input (PS5 elsewhere)
+         * no longer leaves the TV black while translating (upstream #1598, 9805c0c9).
+         */
+        fun seenInput(appId: String, port: Int?): Int? {
+            if (!appId.startsWith("com.webos.app.hdmi")) return null
+            val number = appId.removePrefix("com.webos.app.hdmi").toIntOrNull() ?: return null
+            return number.takeIf { it in 1..4 && it != port }
+        }
     }
 }
 
@@ -93,6 +104,8 @@ class LgKeeperRule(private val now: () -> Long = { System.currentTimeMillis() })
 interface LgControl {
     fun foregroundAppId(): String
     fun launch()
+    /** Launches with the input the TV went to ([LgKeeperRule.seenInput]); a control that cannot tell it just launches. */
+    fun launchSeeing(input: Int) = launch()
     fun close()
 }
 
@@ -123,9 +136,11 @@ object LgKeeper {
                 if (!rule.settling()) {
                     try {
                         val current = control.foregroundAppId()
-                        if (rule.decide(current, consolePort()) == LgKeeperRule.Action.LAUNCH) {
+                        val port = consolePort()
+                        if (rule.decide(current, port) == LgKeeperRule.Action.LAUNCH) {
                             log("LG: TV $current girişine geçti; CouchSubs TV öne getiriliyor.")
-                            control.launch()
+                            val seen = LgKeeperRule.seenInput(current, port)
+                            if (seen != null) control.launchSeeing(seen) else control.launch()
                         }
                     } catch (_: Exception) {
                         control.close()
@@ -227,9 +242,17 @@ object LgKeeper {
         override fun foregroundAppId(): String =
             request("ssap://com.webos.applicationManager/getForegroundAppInfo").optString("appId")
 
-        override fun launch() {
+        override fun launch() = send(JSONObject(launchMessage))
+
+        override fun launchSeeing(input: Int) {
+            val message = JSONObject(launchMessage)
+            message.optJSONObject("payload")?.optJSONObject("params")?.put("seenInput", input)
+            send(message)
+        }
+
+        private fun send(base: JSONObject) {
             inbox.clear()
-            val message = JSONObject(launchMessage).put("id", "keep_${next++}")
+            val message = base.put("id", "keep_${next++}")
             if (socket?.send(message.toString()) != true) throw java.io.IOException("SSAP مغلق")
             val payload = awaitReply(message.getString("id"))
             if (payload.has("returnValue") && !payload.optBoolean("returnValue")) throw java.io.IOException("launch")

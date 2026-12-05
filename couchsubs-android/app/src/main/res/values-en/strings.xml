@@ -836,7 +836,7 @@
     <string name="guide_lg_tip1">The TV does not answer: turn it on, and check that it is on the phone\'s network and Dev Mode Status is on.</string>
     <string name="guide_lg_tip2">The developer session (up to 1000 hours) ended and the app was removed: turn Dev Mode Status on again and reinstall. SubTV extends the session daily while it is connected to the TV.</string>
     <string name="guide_lg_tip3">The Passphrase was refused: open Key Server again and type the code in capital letters as shown.</string>
-    <string name="guide_lg_tip4">After the TV restarts, open the translation app from the app list if it does not open by itself.</string>
+    <string name="guide_lg_tip4">Black picture but the subtitles show: on the TV remote, press the number of the HDMI input your PlayStation is plugged into (1-4, printed next to the port on the back of the TV). The TV remembers it.</string>
     <string name="guide_samsung_req1">A Samsung smart TV (Tizen) from 2016; 2016 to 2018 models are experimental.</string>
     <string name="guide_samsung_req2">Phone and TV on the same Wi-Fi: not a guest network, and no VPN.</string>
     <string name="guide_samsung_req3">A free Samsung account for the first-time sign-in. If your account uses Google sign-in, set a Samsung password for it first.</string>

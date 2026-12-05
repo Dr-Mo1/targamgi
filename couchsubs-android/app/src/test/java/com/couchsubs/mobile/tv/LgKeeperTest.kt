@@ -19,6 +19,30 @@ class LgKeeperTest {
         override fun close() { closes++ }
     }
 
+    @Test fun keeperTellsTheTvAppWhichOtherHdmiInputTheTvWentTo() {
+        // DocMo 12-05 / upstream #1598 (LG): PS5 on HDMI 1, the TV app showed its saved HDMI 2 (black). When the TV goes to
+        // HDMI 1 the app is relaunched with that input; the shown input (PS button) and live TV are not reported.
+        val seen = mutableListOf<Int?>()
+        val control = object : LgControl {
+            val queue = ArrayDeque(listOf(LgKeeperRule.APP_ID, "com.webos.app.hdmi1", LgKeeperRule.APP_ID,
+                "com.webos.app.hdmi2", LgKeeperRule.APP_ID, "com.webos.app.livetv"))
+            override fun foregroundAppId() = queue.removeFirstOrNull() ?: LgKeeperRule.APP_ID
+            override fun launch() { seen += null }
+            override fun launchSeeing(input: Int) { seen += input }
+            override fun close() {}
+        }
+        var clock = 0L
+        var steps = 0
+        LgKeeper.keep(open = { control }, active = { steps++ < 14 }, consolePort = { 2 }, rule = LgKeeperRule { clock },
+            sleep = { clock += it })
+        assertEquals(listOf(1, null, null), seen)
+        assertEquals(1, LgKeeperRule.seenInput("com.webos.app.hdmi1", 2))
+        assertNull(LgKeeperRule.seenInput("com.webos.app.hdmi2", 2))
+        assertNull(LgKeeperRule.seenInput("com.webos.app.hdmi7", 2))
+        assertNull(LgKeeperRule.seenInput("com.webos.app.externalinput.av1", 2))
+        assertEquals(3, LgKeeperRule.seenInput("com.webos.app.hdmi3", null))
+    }
+
     @Test fun psButtonOnTheConsoleInputIsNeverCountedAsInsisting() {
         // X (Kas 2026): oyunda PS tuşu TV'yi PS5'in girişine (CEC) geçiriyor; her basışta geri getirilir.
         var time = 0L
