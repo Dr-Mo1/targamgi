@@ -996,6 +996,7 @@
     <string name="account_number">Your account number: %1$s</string>
     <string name="account_number_copy">Copy</string>
     <string name="account_number_copied">Copied</string>
+    <string name="translation_idle_stopped">Translation stopped by itself to save battery: the PlayStation has been off or unreachable for 15 minutes. Press Start translation when you play again.</string>
     <string name="account_access_ended">Your trial or subscription has ended. Activate a subscription to get translation back.</string>
     <string name="account_cap_reached">You have reached the limit for today. Come back tomorrow.</string>
     <string name="account_maintenance">The server is under maintenance. Try again shortly.</string>

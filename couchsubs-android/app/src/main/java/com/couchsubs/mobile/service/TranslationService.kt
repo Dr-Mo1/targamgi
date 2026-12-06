@@ -426,6 +426,8 @@ class TranslationService : Service() {
     private val lifecycle = Any()
     @Volatile private var destroyed = false
     @Volatile private var streaming = false
+    /** When the console stream was last lost (or the session began); see [IdleStop]. */
+    @Volatile private var offlineSince = System.currentTimeMillis()
     /** Bu oturum deneme modunda (örnek kareler; bkz. [startDemo]). */
     @Volatile private var demo = false
     private var begun = false
@@ -560,6 +562,11 @@ class TranslationService : Service() {
         if (!offlineUnverified) SecureData.wipe(applicationContext)
         val msg = getString(if (offlineUnverified) R.string.account_unreachable else R.string.account_access_ended)
         LiveState.update { it.copy(running = false, error = msg) }
+        stopSelf()
+    }
+
+    private fun stopForIdle() {
+        LiveState.update { it.copy(running = false, error = getString(R.string.translation_idle_stopped)) }
         stopSelf()
     }
 
@@ -920,6 +927,7 @@ class TranslationService : Service() {
         val onState: (SessionState) -> Unit = { state ->
             val wasStreaming = streaming
             streaming = state == SessionState.Streaming
+            if (streaming || wasStreaming) offlineSince = System.currentTimeMillis()
             // "PS5 bağlantısı koptuğunda bildir" (iPhone ile aynı): uygulama ekranda değilken akış koparsa bildirim.
             if (streaming) ConnectionAlert.cancel(this)
             else if (ConnectionAlert.shouldPost(wasStreaming, (state as? SessionState.Disconnected)?.kind, demo,
@@ -1031,6 +1039,7 @@ class TranslationService : Service() {
         background.scheduleWithFixedDelay({
             // Kare sayacıyla "oyunun kendi altyazısını açın" ipucu da güncellenir (SubtitleOffTip; GitHub #503, #566).
             session?.let { s -> LiveState.update { it.withFrames(s.framesReceived, System.currentTimeMillis()) } }
+            if (!demo && IdleStop.due(streaming, offlineSince, System.currentTimeMillis())) stopForIdle()
         }, 2, 2, TimeUnit.SECONDS)
         background.scheduleWithFixedDelay({ writeHealth() }, SessionHealth.INTERVAL_MS, SessionHealth.INTERVAL_MS, TimeUnit.MILLISECONDS)
         background.scheduleWithFixedDelay(
@@ -1747,6 +1756,15 @@ class TranslationService : Service() {
  * gecikme kısıtlarıyla uygulayabilir; orada ekran kapalıyken Wi-Fi'ın uykuya geçmesini uygulama önleyemez, bkz.
  * settings_screen_on_note.)
  */
+/**
+ * With the console off (rest mode) and translation left on, the service waited for hours holding the CPU and Wi-Fi locks
+ * (one phone: 13 hours on 12-05), draining the battery. After [AFTER_MS] with no console stream, translation stops.
+ */
+internal object IdleStop {
+    const val AFTER_MS = 15 * 60_000L
+    fun due(streaming: Boolean, offlineSinceMs: Long, nowMs: Long): Boolean = !streaming && nowMs - offlineSinceMs >= AFTER_MS
+}
+
 @Suppress("DEPRECATION")
 internal fun wifiLockModes(sdk: Int): List<Int> =
     if (sdk >= Build.VERSION_CODES.Q) listOf(WifiManager.WIFI_MODE_FULL_HIGH_PERF, WifiManager.WIFI_MODE_FULL_LOW_LATENCY)

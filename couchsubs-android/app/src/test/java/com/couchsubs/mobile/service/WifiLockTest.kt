@@ -17,6 +17,14 @@ class WifiLockTest {
     }
 
     @Test
+    fun translationStopsAfterFifteenMinutesWithoutTheConsole() {
+        val start = 1_000_000L
+        assertEquals(false, IdleStop.due(false, start, start + IdleStop.AFTER_MS - 1))
+        assertEquals(true, IdleStop.due(false, start, start + IdleStop.AFTER_MS))
+        assertEquals(false, IdleStop.due(true, start, start + 10 * IdleStop.AFTER_MS))
+    }
+
+    @Test
     fun olderAndroidUsesHighPerf() {
         assertEquals(listOf(highPerf), wifiLockModes(26))
     }

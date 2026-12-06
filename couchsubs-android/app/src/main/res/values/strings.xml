@@ -1010,6 +1010,7 @@
     <string name="account_number">رقم حسابك: %1$s</string>
     <string name="account_number_copy">نسخ</string>
     <string name="account_number_copied">تم النسخ</string>
+    <string name="translation_idle_stopped">أُوقفت الترجمة تلقائيًا لأن البلايستيشن مطفأ أو غير متصل منذ ١٥ دقيقة، توفيرًا للبطارية. اضغط «ابدأ الترجمة» حين تعود للعب.</string>
     <string name="account_access_ended">انتهت التجربة أو الاشتراك. فعّل اشتراكًا لاستئناف الترجمة.</string>
     <string name="account_cap_reached">لقد وصلت إلى الحد اليومي، يمكنك المتابعة غدًا.</string>
     <string name="account_maintenance">الخادم قيد الصيانة الآن. حاول مرة أخرى بعد قليل.</string>
