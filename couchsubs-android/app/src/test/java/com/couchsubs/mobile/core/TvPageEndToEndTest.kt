@@ -38,7 +38,7 @@ class TvPageEndToEndTest {
             }
         }
         try {
-            waitFor("status bağlı")
+            waitFor("status متصل")
             server.sendSubtitle("Merhaba dünya, bu bir deneme.", 4000, null, false)
             waitFor("shown Merhaba dünya, bu bir deneme.")
             assertFalse(waitFor("diag sub 1 ").contains(" err "))
