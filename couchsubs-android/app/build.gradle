@@ -280,13 +280,8 @@ def rewriteTvIndex = { String original ->
     def title = java.util.regex.Pattern.compile('(?is)<title>.*?</title>').matcher(original)
     if (!title.find()) throw new GradleException('TV index.html: title yok')
     def rewritten = title.replaceFirst(java.util.regex.Matcher.quoteReplacement('<title>ترجمجي</title>'))
-    def html = java.util.regex.Pattern.compile('(?i)<html(?:\\s[^>]*)?>').matcher(rewritten)
-    if (!html.find()) throw new GradleException('TV index.html: html kökü yok')
-    def htmlTag = html.group()
-    def arHtmlTag = java.util.regex.Pattern.compile('(?i)\\blang\\s*=').matcher(htmlTag).find()
-        ? htmlTag.replaceFirst('(?i)\\blang\\s*=\\s*[\'\"][^\'\"]*[\'\"]', 'lang="ar"')
-        : htmlTag.substring(0, htmlTag.length() - 1) + ' lang="ar">'
-    rewritten = html.replaceFirst(java.util.regex.Matcher.quoteReplacement(arHtmlTag))
+    // <html lang="ar"> YOK: webOS'ta altyazı yerleşimini bozdu (örtü/üst/alt ekranın sağına kaydı; 1.0.62, DocMo'nun
+    // LG'sinde 12-06 denendi: lang kaldırılınca düzeldi). Yön yalnızca arayüz kutularında (dir="rtl"), altyazıya dokunulmaz.
     ['waiting', 'pairing', 'demo-badge', 'source-tip', 'no-picture', 'panel-tip', 'panel'].each { id ->
         def node = java.util.regex.Pattern.compile('(?i)(<div\\s+id="' + java.util.regex.Pattern.quote(id) + '")([^>]*)(>)').matcher(rewritten)
         if (!node.find()) throw new GradleException("TV index.html: #${id} yok")
@@ -308,7 +303,8 @@ def rewriteLgPackage = { byte[] archive, String upstreamFileName ->
     if (!fileMatch.matches()) throw new GradleException("LG paket adı beklenmedik: ${upstreamFileName}")
     def upstreamVersion = fileMatch.group(1)
     def parts = upstreamVersion.tokenize('.')
-    def newVersion = "${parts[0]}.${parts[1]}.${new BigInteger(parts[2]) + 1}"
+    // +2: 1.0.62 0.9.135'i (lang hatası) dağıttı; düzeltme ondan yeni olmalı ki telefon TV'yi güncellesin.
+    def newVersion = "${parts[0]}.${parts[1]}.${new BigInteger(parts[2]) + 2}"
 
     def arEntries = readArEntries(archive)
     def arOrder = arEntries.collect { it.entry.name }
@@ -432,7 +428,7 @@ tasks.register('testLgPackageRewrite') {
         ])
         def result = rewriteLgPackage(original, 'com.couchsubs.tv_0.9.134_all.ipk')
         def secondResult = rewriteLgPackage(original, 'com.couchsubs.tv_0.9.134_all.ipk')
-        if (result.version != '0.9.135' || result.fileName != 'com.couchsubs.tv_0.9.135_all.ipk')
+        if (result.version != '0.9.136' || result.fileName != 'com.couchsubs.tv_0.9.136_all.ipk')
             throw new GradleException("LG yeni sürüm/ad yanlış: ${result}")
         if (!java.util.Arrays.equals(result.bytes, secondResult.bytes))
             throw new GradleException('LG paket yeniden yazımı aynı girdide aynı baytları üretmedi')
@@ -446,9 +442,9 @@ tasks.register('testLgPackageRewrite') {
         def packageInfo = new groovy.json.JsonSlurper().parseText(new String(rewrittenData.find {
             normalizedArchivePath(it.entry.name).endsWith('/packageinfo.json')
         }.bytes, 'UTF-8'))
-        if (appInfo.id != 'com.couchsubs.tv' || appInfo.title != 'ترجمجي' || appInfo.version != '0.9.135')
+        if (appInfo.id != 'com.couchsubs.tv' || appInfo.title != 'ترجمجي' || appInfo.version != '0.9.136')
             throw new GradleException("LG appinfo yeniden yazımı yanlış: ${appInfo}")
-        if (packageInfo.id != 'com.couchsubs.tv' || packageInfo.version != '0.9.135')
+        if (packageInfo.id != 'com.couchsubs.tv' || packageInfo.version != '0.9.136')
             throw new GradleException("LG packageinfo yeniden yazımı yanlış: ${packageInfo}")
         def rewrittenFile = { String name -> rewrittenData.find {
             normalizedArchivePath(it.entry.name) == "usr/palm/applications/com.couchsubs.tv/${name}"
@@ -458,7 +454,7 @@ tasks.register('testLgPackageRewrite') {
         if (rewrittenI18n != tvI18nText || rewrittenI18n.contains('CouchSubs') ||
             i18nKeys(rewrittenI18n, 'en') != i18nKeys(rewrittenI18n, 'ar'))
             throw new GradleException('LG i18n.js Arapça sözlük/ad dönüşümü yanlış')
-        if (!rewrittenIndex.contains('<title>ترجمجي</title>') || !rewrittenIndex.contains('<html lang="ar">') ||
+        if (!rewrittenIndex.contains('<title>ترجمجي</title>') || rewrittenIndex.contains('lang="ar"') ||
             !['waiting', 'pairing', 'demo-badge', 'source-tip', 'no-picture', 'panel-tip', 'panel'].every {
                 java.util.regex.Pattern.compile('(?s)<div\\s+id="' + java.util.regex.Pattern.quote(it) + '"[^>]*\\bdir="rtl"').matcher(rewrittenIndex).find()
             }) throw new GradleException('LG index.html Arapça başlık/yön dönüşümü yanlış')
@@ -468,9 +464,9 @@ tasks.register('testLgPackageRewrite') {
         if (!java.util.Arrays.equals(originalApp, rewrittenFile('app.js')))
             throw new GradleException('LG app.js/protokol dizgileri değişti')
         def rewrittenControl = new String(readTarGzEntries(rewrittenAr.find { it.entry.name == 'control.tar.gz' }.bytes)[0].bytes, 'UTF-8')
-        if (!rewrittenControl.contains('Version: 0.9.135')) throw new GradleException('LG control sürümü artmadı')
+        if (!rewrittenControl.contains('Version: 0.9.136')) throw new GradleException('LG control sürümü artmadı')
         def properties = "release=v-test\ncouchsubs-lg.ipk=${result.fileName}\n"
-        if (!properties.contains('couchsubs-lg.ipk=com.couchsubs.tv_0.9.135_all.ipk'))
+        if (!properties.contains('couchsubs-lg.ipk=com.couchsubs.tv_0.9.136_all.ipk'))
             throw new GradleException('LG paket özelliği yeni dosya adıyla eşleşmiyor')
 
         // İstenirse önceden indirilmiş gerçek sürüm paketi de ağ kullanmadan aynı denetimlerden geçirilir.
