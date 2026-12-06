@@ -347,13 +347,29 @@ def rewriteLgPackage = { byte[] archive, String upstreamFileName ->
     packageInfoItem.bytes = replaceJsonString(packageInfoText, 'version', newVersion).getBytes('UTF-8')
     i18nItem.bytes = tvI18nText.getBytes('UTF-8')
     indexItem.bytes = rewriteTvIndex(new String(indexItem.bytes, 'UTF-8')).getBytes('UTF-8')
-    // Başlatıcı simgeleri ترجمجي logosu olur (tv-webos/icon.png 80px, largeIcon.png 130px).
-    ['icon.png', 'largeIcon.png'].each { iconName ->
+    // Başlatıcı simgeleri ترجمجي logosu olur (tv-webos/icon.png 80px, largeIcon.png 130px). LG başlatıcısı simgeyi
+    // dosya adıyla önbellekte tutar: sürüm artsa da eski kanepe kalır (DocMo'nun LG'sinde 12-06 denendi). Logo yeni adla
+    // (targamgi-*.png) eklenir ve appinfo ona yönlenir; panel hâlâ icon.png kullandığı için o da logo olur.
+    [icon: 'icon.png', largeIcon: 'largeIcon.png'].each { field, iconName ->
         def iconItem = dataEntries.find {
             normalizedArchivePath(it.entry.name) == ('usr/palm/applications/com.couchsubs.tv/' + iconName)
         }
-        if (iconItem) iconItem.bytes = file("$repoRoot/tv-webos/${iconName}").bytes
+        if (!iconItem) return
+        def iconBytes = file("$repoRoot/tv-webos/${iconName}").bytes
+        iconItem.bytes = iconBytes
+        def source = iconItem.entry
+        def entry = new org.apache.commons.compress.archivers.tar.TarArchiveEntry(
+            source.name.substring(0, source.name.length() - iconName.length()) + 'targamgi-' + iconName)
+        entry.mode = source.mode
+        entry.modTime = source.modTime
+        entry.userId = source.longUserId
+        entry.groupId = source.longGroupId
+        entry.userName = source.userName
+        entry.groupName = source.groupName
+        dataEntries.add(dataEntries.indexOf(iconItem) + 1, [entry: entry, bytes: iconBytes])
+        appInfoText = replaceJsonString(appInfoText, field, 'targamgi-' + iconName)
     }
+    appInfoItem.bytes = appInfoText.getBytes('UTF-8')
     dataItem.bytes = writeTarGzEntries(dataEntries)
 
     def controlItem = arEntries.find { it.entry.name == 'control.tar.gz' }
@@ -511,7 +527,14 @@ tasks.register('samsungTvPackage', Zip) {
             else line.replace('src="icon.png"', 'src="panel-icon.png"')
         }
     }
-    from("$repoRoot/tv-tizen") { include 'platform.js', 'config.xml', 'icon.png' }
+    // Simge yeni adla: TV eski kanepe simgesini dosya adıyla önbellekte tutmasın (LG'de 12-06 görüldü).
+    filteringCharset = 'UTF-8'
+    from("$repoRoot/tv-tizen") { include 'platform.js' }
+    from("$repoRoot/tv-tizen") {
+        include 'config.xml'
+        filter { String line -> line.replace('<icon src="icon.png"/>', '<icon src="targamgi-icon.png"/>') }
+    }
+    from("$repoRoot/tv-tizen") { include 'icon.png'; rename { 'targamgi-icon.png' } }
 }
 // Android TV paketi (.apk) kaynaktan derlenmez, son GitHub sürümünden indirilir: masaüstünün kurduğu ve TV'lerde duran
 // kopyayla aynı sürüm anahtarıyla imzalıdır, telefonun kurduğu sürüm onu güncelleyebilir (telefonda derlenen başka
