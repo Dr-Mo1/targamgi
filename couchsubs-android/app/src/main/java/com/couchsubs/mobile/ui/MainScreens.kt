@@ -99,6 +99,7 @@ fun MainScreen(
     onPacks: () -> Unit,
     onProfile: () -> Unit,
     onSettings: () -> Unit,
+    onRemote: () -> Unit = {},
     onHistory: () -> Unit = {},
     onTvUpdate: (InstalledTv) -> Unit = {},
     onHome: Boolean = true,
@@ -126,7 +127,7 @@ fun MainScreen(
             // Başlatınca ve durdurunca boşta ve çeviri ekranları solarak yer değiştirir.
             AnimatedContent(status.running, transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
                 label = "running") { running ->
-                if (running) RunningScreen(status, topBar, if (status.demo) onExitDemo else onStop, onPhoneView, onTvUpdate, onPacks)
+                if (running) RunningScreen(status, topBar, if (status.demo) onExitDemo else onStop, onPhoneView, onTvUpdate, onPacks, onRemote)
                 else ScreenScaffold(top = topBar, bottom = {
                     // PS5 eşlenmemişse (kurulum atlandı) başlatmak yerine eşleme açılır.
                     if (!paired) {
@@ -154,6 +155,7 @@ fun MainScreen(
                         }
                     }
                     SubtitlePlaceTile(settings = settings, connectedTvs = status.connectedTvs, onSetupTv = onTarget)
+                    if (status.connectedTvs > 0) TvRemoteEntryTile(onRemote)
                     if (paired) TranslationStartDisc(onStart = onStart)
                     if (!paired) Spacer(Modifier.height(Tokens.Space.screen))
                     status.recent.firstOrNull()?.let { line ->
@@ -214,7 +216,7 @@ private fun DemoHeader(onExit: () -> Unit) {
 /** Çeviri sürerken (tuval Telefon-Calisiyor): süre, paket, canlı satır ve önceki satırlar, sayılar. */
 @Composable
 private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, onStop: () -> Unit, onPhoneView: () -> Unit,
-                          onTvInstall: (InstalledTv) -> Unit = {}, onPacks: () -> Unit = {}) {
+                          onTvInstall: (InstalledTv) -> Unit = {}, onPacks: () -> Unit = {}, onRemote: () -> Unit = {}) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -281,6 +283,7 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
             NoteTile(stringResource(R.string.subtitle_off_tip), Tokens.Color.secondary)
             if (Services.settings.watchSubtitleBackground) NoteTile(stringResource(R.string.subtitle_background_tip), Tokens.Color.secondary)
         }
+        if (status.connectedTvs > 0) TvRemoteEntryTile(onRemote)
         Tile(Modifier.fillMaxWidth()) {
             TileLabel(stringResource(R.string.running_now))
             // Show the latest translation; the full bilingual log is in History.
@@ -288,6 +291,20 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
                 color = if (current != null) Tokens.Color.accentText else Tokens.Color.secondary)
         }
 
+    }
+}
+
+@Composable
+private fun TvRemoteEntryTile(onClick: () -> Unit) {
+    Tile(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+            TileIcon(CouchIcons.Remote, Tokens.Color.accentText)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair)) {
+                Text(stringResource(R.string.remote_open), style = Tokens.Type.headline, color = Tokens.Color.text)
+                Text(stringResource(R.string.remote_open_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+            }
+            Chevron()
+        }
     }
 }
 

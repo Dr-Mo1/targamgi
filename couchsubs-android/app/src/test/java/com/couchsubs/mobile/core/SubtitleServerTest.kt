@@ -143,4 +143,83 @@ class SubtitleServerTest {
         assertEquals("Görev" to null, SubtitleServer.guarded("Görev", TextBox(0.7, 0.05, 0.95, 0.1), null))
         assertFalse(SubtitleServer.regionFrame("auto-1", "Selam", TextBox(0.0, 0.0, 1.0, 1.0), 0.03).contains("Selam"))
     }
+
+    @Test
+    fun capturesTvVersionFromEventsQueryAndShapesTvBoxOnly() {
+        assertEquals("0.9.134", SubtitleServer.tvVersionParam("0.9.134"))
+        assertEquals(null, SubtitleServer.tvVersionParam(null))
+        assertEquals(null, SubtitleServer.tvVersionParam("../bad"))
+
+        val server = SubtitleServer(0, pingIntervalMs = 60_000, clock = { 7 })
+        val port = server.start()
+        val phoneEvents = mutableListOf<SubtitleEvent>()
+        server.onEvent = { phoneEvents.add(it) }
+        try {
+            server.sendStyle(SubtitleStyle(placement = SubtitlePlacement.ABOVE))
+            Socket("127.0.0.1", port).use { tvSocket ->
+                tvSocket.soTimeout = 5000
+                tvSocket.getOutputStream().write("GET /events?v=0.9.134&hdmi=2 HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+                val reader = BufferedReader(InputStreamReader(tvSocket.getInputStream(), Charsets.UTF_8))
+                while (reader.readLine() != "event: style") {}
+                reader.readLine() // style data
+                val deadline = System.currentTimeMillis() + 3000
+                while (server.connectedClients != 1 && System.currentTimeMillis() < deadline) Thread.sleep(10)
+                assertEquals("0.9.134", server.tvVersion)
+                assertEquals(2, server.consolePort)
+
+                // Above mode with v=0.9.134: TV gets pulled-in top (0.876), phone onEvent keeps raw box (0.86).
+                val raw = TextBox(0.30, 0.86, 0.70, 0.92)
+                server.sendSubtitle("Above line", 4000, raw)
+                while (reader.readLine() != "event: subtitle") {}
+                val aboveData = reader.readLine()
+                assertTrue("Expected pulled-in top 0.876 in $aboveData", aboveData.contains("\"top\":0.876"))
+                assertEquals(raw, (phoneEvents.last() as SubtitleEvent.Subtitle).box)
+
+                // Kill switch off: TV gets raw top (0.86).
+                server.shapePlacementBox = false
+                server.sendSubtitle("Raw line", 4000, raw)
+                while (reader.readLine() != "event: subtitle") {}
+                val rawData = reader.readLine()
+                assertTrue("Expected raw top 0.86 in $rawData", rawData.contains("\"top\":0.86"))
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun unversionedTvSkipsGapPullInAndObsDoesNotOverrideVersion() {
+        val server = SubtitleServer(0, pingIntervalMs = 60_000, clock = { 9 })
+        val port = server.start()
+        try {
+            server.sendStyle(SubtitleStyle(placement = SubtitlePlacement.ABOVE))
+            // OBS viewer with a v parameter must not set tvVersion.
+            Socket("127.0.0.1", port).use { obsSocket ->
+                obsSocket.soTimeout = 5000
+                obsSocket.getOutputStream().write("GET /events?viewer=obs&v=0.9.134 HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+                val obsReader = BufferedReader(InputStreamReader(obsSocket.getInputStream(), Charsets.UTF_8))
+                while (obsReader.readLine() != "event: style") {}
+                assertEquals(null, server.tvVersion)
+
+                // Unversioned TV (old Samsung) sends no v -> raw box (0.86) in ABOVE mode.
+                Socket("127.0.0.1", port).use { oldTv ->
+                    oldTv.soTimeout = 5000
+                    oldTv.getOutputStream().write("GET /events HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+                    val tvReader = BufferedReader(InputStreamReader(oldTv.getInputStream(), Charsets.UTF_8))
+                    while (tvReader.readLine() != "event: style") {}
+                    tvReader.readLine()
+                    val deadline = System.currentTimeMillis() + 3000
+                    while (server.connectedClients != 1 && System.currentTimeMillis() < deadline) Thread.sleep(10)
+                    assertEquals(null, server.tvVersion)
+
+                    server.sendSubtitle("Old TV line", 4000, TextBox(0.30, 0.86, 0.70, 0.92))
+                    while (tvReader.readLine() != "event: subtitle") {}
+                    val data = tvReader.readLine()
+                    assertTrue("Expected raw top 0.86 for unversioned TV in $data", data.contains("\"top\":0.86"))
+                }
+            }
+        } finally {
+            server.stop()
+        }
+    }
 }

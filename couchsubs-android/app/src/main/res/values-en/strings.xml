@@ -1089,4 +1089,36 @@
     <string name="tvinstall_lg_now_install">All set. Press the button below.</string>
     <string name="tvinstall_live_restart">After changing the setting, fully restart the TV: hold the remote\'s power button until the Samsung logo appears.</string>
     <!-- 1.0.56 onboarding (end) -->
+    <!-- Accurate TV placement + phone remote screen (begin) -->
+    <string name="settings_accurate_placement">Smart subtitle placement</string>
+    <string name="settings_accurate_placement_short">Expands Cover to hide the English line and tightens Above/Below spacing. Turn off if Cover hides nearby HUD text.</string>
+    <string name="remote_open">TV subtitle remote</string>
+    <string name="remote_open_note">Move subtitles up or down and resize them from this phone.</string>
+    <string name="remote_title">TV subtitle remote</string>
+    <string name="remote_tv_connected">TV connected</string>
+    <string name="remote_tv_disconnected">TV not connected</string>
+    <string name="remote_tv_disconnected_note">Open the translation app on the TV so it connects to this phone.</string>
+    <string name="remote_position_section">Subtitle height on screen</string>
+    <string name="remote_fixed_only_hint">Moving up and down only works in Fixed placement.</string>
+    <string name="remote_move_up">Up</string>
+    <string name="remote_move_down">Down</string>
+    <string name="remote_reset_position" formatted="false">Reset height (7%)</string>
+    <string name="remote_position_limits_note" formatted="false">Height is clamped between 3% and 85%. If you moved subtitles with the TV remote earlier, the first phone press resumes from the height shown here.</string>
+    <string name="remote_size_smaller">Smaller</string>
+    <string name="remote_size_larger">Larger</string>
+    <string name="remote_reset_size" formatted="false">Reset size (100%)</string>
+    <string name="remote_test_section">Test and preview on TV</string>
+    <string name="remote_test_button">Test subtitle</string>
+    <string name="remote_preview_start">Continuous preview</string>
+    <string name="remote_preview_stop">Stop preview</string>
+    <string name="remote_test_note">Test subtitle shows one line for 8 seconds. Continuous preview cycles sample lines so you can watch position and size live.</string>
+    <string name="remote_switch_fixed_title">Switch to Fixed placement?</string>
+    <string name="remote_switch_fixed_body">Moving subtitles up and down requires Fixed placement. Switch to Fixed now?</string>
+    <string name="remote_switch_fixed_confirm">Switch</string>
+    <string name="remote_preview_line_1">We don\'t have time to waste here.</string>
+    <string name="remote_preview_line_2">Sara: The door won\'t hold much longer!</string>
+    <string name="remote_preview_line_3">Stay close to me.</string>
+    <string name="remote_preview_line_4">The road ahead is dangerous.</string>
+    <string name="remote_preview_line_5">Wait! Who are you?</string>
+    <!-- Accurate TV placement + phone remote screen (end) -->
 </resources>

@@ -49,4 +49,21 @@ class TvPageEndToEndTest {
             server.stop()
         }
     }
+
+    @Test
+    fun tvPlacementLayoutAssertionsPass() {
+        val script = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "scripts/test-tv-placement.js") }.firstOrNull { it.isFile }
+        val node = ((System.getenv("PATH") ?: "").split(File.pathSeparator) + listOf("/opt/homebrew/bin", "/usr/local/bin"))
+            .flatMap { listOf(File(it, "node"), File(it, "node.exe")) }.firstOrNull { it.canExecute() }
+        if (System.getenv("CI") == "true") assertTrue("Node or scripts/test-tv-placement.js missing", script != null && node != null)
+        assumeTrue(script != null && node != null)
+
+        val process = ProcessBuilder(node!!.path, script!!.path).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        val finished = process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+        if (!finished) process.destroyForcibly()
+        assertTrue("test-tv-placement.js timed out:\n$output", finished)
+        assertTrue("test-tv-placement.js failed (exit ${process.exitValue()}):\n$output", process.exitValue() == 0)
+    }
 }

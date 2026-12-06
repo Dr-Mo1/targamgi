@@ -51,6 +51,7 @@ object Routes {
     const val PACKS = "packs"
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
+    const val TV_REMOTE = "tvremote"
     const val TV_INSTALL = "tvinstall"
     const val HISTORY = "history"
     const val PLATFORM = "platform"
@@ -202,6 +203,7 @@ class MainActivity : ComponentActivity() {
                             onPacks = { navigation.navigate(Routes.PACKS) },
                             onProfile = { navigation.navigate(Routes.PROFILE) },
                             onSettings = { navigation.navigate(Routes.SETTINGS) },
+                            onRemote = { navigation.navigate(Routes.TV_REMOTE) },
                             onHistory = { navigation.navigate(Routes.HISTORY) },
                             onTvUpdate = { tv ->
                                 TvAppUpdate.pending = tv
@@ -227,8 +229,10 @@ class MainActivity : ComponentActivity() {
                             onTarget = { navigation.navigate(Routes.TARGET) }, onPairing = { pairing(navigation) },
                             onTvInstall = { navigation.navigate(Routes.TV_INSTALL) },
                             onPlatform = { navigation.navigate(Routes.PLATFORM) }, onDemo = { startDemo(navigation) },
-                            onProfile = { navigation.navigate(Routes.PROFILE) })
+                            onProfile = { navigation.navigate(Routes.PROFILE) },
+                            onRemote = { navigation.navigate(Routes.TV_REMOTE) })
                     }
+                    composable(Routes.TV_REMOTE) { TvRemoteScreen(onBack = { pop(navigation) }) }
                     composable(Routes.HISTORY) { HistoryScreen(onBack = { pop(navigation) }) }
                     composable(Routes.TV_INSTALL) {
                         // Kurulum bitince "Ana ekrana geç": kurulumun 3. adımından gelindiyse kurulum biter (TvAppUpdate.installed).

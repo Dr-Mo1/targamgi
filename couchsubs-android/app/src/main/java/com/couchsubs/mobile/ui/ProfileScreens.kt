@@ -172,7 +172,7 @@ fun ProfileScreen(onBack: () -> Unit, onSettings: () -> Unit, onPairing: () -> U
 /** Ayarlar (tuval Telefon-Ayarlar): motor ve anahtar, altyazı görünümü, paketler, hedef, PS5, hakkında. */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onPacks: () -> Unit, onTarget: () -> Unit, onPairing: () -> Unit, onTvInstall: () -> Unit = {},
-                   onPlatform: () -> Unit = {}, onDemo: () -> Unit = {}, onProfile: () -> Unit = {}) {
+                   onPlatform: () -> Unit = {}, onDemo: () -> Unit = {}, onProfile: () -> Unit = {}, onRemote: () -> Unit = {}) {
     val context = LocalContext.current
     val settings = Services.settings
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
@@ -196,6 +196,7 @@ fun SettingsScreen(onBack: () -> Unit, onPacks: () -> Unit, onTarget: () -> Unit
     var displayMode by remember { mutableStateOf(settings.tvDisplayMode) }
     var placement by remember { mutableStateOf(settings.tvPlacement) }
     var bottomPercent by remember { mutableStateOf(settings.tvBottomPercent.toFloat()) }
+    var accuratePlacement by remember { mutableStateOf(settings.accuratePlacement) }
     var passcode by remember { mutableStateOf(settings.loginPasscode ?: "") }
     val segment = if (serverAvailable) when (engine) {
         EngineChoice.SERVER -> 0
@@ -472,9 +473,17 @@ fun SettingsScreen(onBack: () -> Unit, onPacks: () -> Unit, onTarget: () -> Unit
                     } else {
                         Text(stringResource(R.string.settings_placement_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
                     }
+                    RowItem(stringResource(R.string.settings_accurate_placement), stringResource(R.string.settings_accurate_placement_short)) {
+                        Switch(accuratePlacement, {
+                            accuratePlacement = it
+                            settings.accuratePlacement = it
+                            TranslationService.setAccuratePlacement(it)
+                        })
+                    }
                     // Yalnız Android TV uygulaması kullanır: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor.
                     // Katman'da TV, PS5'i kendi HDMI girişinde gösterir (Mac ve Windows'taki Görüntü modu seçimi, iPhone ile aynı).
                     if (settings.target.showsOnTv) {
+                        RowItem(stringResource(R.string.remote_open), stringResource(R.string.remote_open_note), onClick = onRemote)
                         TileLabel(stringResource(R.string.settings_display_mode))
                         Segmented(listOf(stringResource(R.string.settings_display_mode_in_app), stringResource(R.string.settings_display_mode_overlay)),
                             if (displayMode == TvDisplayMode.OVERLAY) 1 else 0) {

@@ -42,6 +42,7 @@ import com.couchsubs.mobile.core.SubtitleEvent
 import com.couchsubs.mobile.core.SubtitlePairing
 import com.couchsubs.mobile.core.SubtitlePipeline
 import com.couchsubs.mobile.core.SubtitleServer
+import com.couchsubs.mobile.core.TestSubtitle
 import com.couchsubs.mobile.core.TextTranslator
 import com.couchsubs.mobile.ocr.RegionPixels
 import com.couchsubs.mobile.ocr.SubtitleReader
@@ -203,6 +204,37 @@ class TranslationService : Service() {
             server.setApart = on
             server.sendStyle(Services.settings.style)
         }
+
+        /** Settings kill switch for phone-side placement shaping (A2). */
+        fun setAccuratePlacement(on: Boolean) {
+            liveServer?.shapePlacementBox = on
+        }
+
+        /** Pushes current [AppSettings.style] to the active server (running session or standby, B1). */
+        fun pushStyle() {
+            val server = liveServer ?: return
+            server.sendStyle(Services.settings.style)
+            if (standby === server) scheduleStandbyClose()
+        }
+
+        /** Opens the standby server if neither translation nor standby is running (used by the phone remote). */
+        fun ensureServer(context: Context): Boolean {
+            val server = liveServer
+            if (server != null) {
+                if (standby === server) scheduleStandbyClose()
+                return true
+            }
+            return openStandby(context)
+        }
+
+        fun clearSubtitles() {
+            testClear?.cancel(false)
+            testClear = null
+            liveServer?.clear()
+        }
+
+        fun connectedTvVersion(): String? = liveServer?.tvVersion
+
         fun translateScreen(): Boolean {
             val service = current ?: return false
             service.toggleScreen()
@@ -211,6 +243,18 @@ class TranslationService : Service() {
 
         /** Çeviri sürerken açık altyazı sunucusu ("TV'de test et" için). */
         @Volatile private var liveServer: SubtitleServer? = null
+        @Volatile private var testClear: java.util.concurrent.ScheduledFuture<*>? = null
+
+        private fun sendTestOnServer(server: SubtitleServer, text: String) {
+            val box = TestSubtitle.boxFor(Services.settings.tvPlacement)
+            server.sendSubtitle(text, TestSubtitle.DURATION_MS, box)
+            val seq = server.subtitleSequence
+            testClear?.cancel(false)
+            testClear = standbyTimer.schedule({
+                if (liveServer === server && server.subtitleSequence == seq) server.clear()
+            }, TestSubtitle.CLEAR_DELAY_MS, TimeUnit.MILLISECONDS)
+            if (standby === server) scheduleStandbyClose()
+        }
 
         /**
          * Deneme altyazısı (iPhone'daki "Deneme altyazısı gönder"): TV'de ya da telefon ekranında yazının nasıl
@@ -218,7 +262,7 @@ class TranslationService : Service() {
          */
         fun sendTestSubtitle(text: String): Boolean {
             val server = liveServer ?: return false
-            server.sendSubtitle(text, 8000)
+            sendTestOnServer(server, text)
             return true
         }
 
@@ -231,6 +275,7 @@ class TranslationService : Service() {
          * (aynı kapıyı oturumun sunucusu açar). Eskiden Android'de eşleşme yalnız çeviri sürerken yapılabiliyordu.
          */
         @Volatile private var standby: SubtitleServer? = null
+        @Volatile private var standbyStyleListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
         private val standbyTimer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs standby").apply { isDaemon = true } }
         private var standbyClose: java.util.concurrent.ScheduledFuture<*>? = null
         /** Bekleme sunucusuna TV bağlanınca gönderilecek deneme altyazısı. */
@@ -253,11 +298,24 @@ class TranslationService : Service() {
         fun testSubtitle(context: Context, text: String): Boolean {
             val server = liveServer
             if (server != null && (standby == null || server.connectedClients > 0)) {
-                server.sendSubtitle(text, 8000)
+                sendTestOnServer(server, text)
                 return true
             }
             pendingTest = text
             return openStandby(context)
+        }
+
+        /** Sends one line of the phone remote's continuous preview loop (with synthetic box for anchored modes). */
+        fun sendPreviewSubtitle(context: Context, text: String, durationMs: Int): Boolean {
+            testClear?.cancel(false)
+            testClear = null
+            if (!ensureServer(context)) return false
+            val server = liveServer ?: return false
+            if (standby != null && server.connectedClients == 0) return false
+            val box = TestSubtitle.boxFor(Services.settings.tvPlacement)
+            server.sendSubtitle(text, durationMs, box)
+            if (standby === server) scheduleStandbyClose()
+            return true
         }
 
         @Synchronized private fun openStandby(context: Context): Boolean {
@@ -274,12 +332,15 @@ class TranslationService : Service() {
                 secondScreenPage = runCatching { app.assets.open("second-screen.html").bufferedReader().use { it.readText() } }.getOrDefault(""))
             server.onPairingRequest = { _ -> syncPairing(server.pairing) }
             server.sendsToTv = true
+            server.speakerColors = settings.speakerColors
+            server.setApart = settings.setTextApart
+            server.shapePlacementBox = settings.accuratePlacement
             server.onClientsChanged = { count ->
                 LiveState.update { it.copy(connectedTvs = count) }
                 if (count > 0) pendingTest?.let { text ->
                     pendingTest = null
                     // Bağlanan TV önce görünümü (style) alır, sonra deneme altyazısını.
-                    Thread({ Thread.sleep(500); server.sendSubtitle(text, 8000) }, "CouchSubs test subtitle").apply { isDaemon = true }.start()
+                    Thread({ Thread.sleep(500); sendTestOnServer(server, text) }, "CouchSubs test subtitle").apply { isDaemon = true }.start()
                 }
             }
             try {
@@ -292,6 +353,8 @@ class TranslationService : Service() {
             server.pairing.open()
             standby = server
             liveServer = server
+            standbyStyleListener?.let(settings::removeListener)
+            standbyStyleListener = settings.onStyleChanged { pushStyle() }
             scheduleStandbyClose()
             Log.i(TAG, "Bekleme sunucusu açıldı (TV eşleşmesi / deneme altyazısı)")
             return true
@@ -308,6 +371,10 @@ class TranslationService : Service() {
             standby = null
             pendingTest = null
             standbyClose?.cancel(false)
+            testClear?.cancel(false)
+            testClear = null
+            standbyStyleListener?.let { Services.settings.removeListener(it) }
+            standbyStyleListener = null
             if (liveServer === server) liveServer = null
             runCatching { server.stop() }
             LiveState.update { it.copy(connectedTvs = 0, pairing = null) }
@@ -713,6 +780,7 @@ class TranslationService : Service() {
         subtitleServer.sendsToTv = settings.target.showsOnTv
         subtitleServer.speakerColors = settings.speakerColors
         subtitleServer.setApart = settings.setTextApart
+        subtitleServer.shapePlacementBox = settings.accuratePlacement
         // Konuşan renkleri oturum boyunca sabittir; yeni oturum yeni defterle başlar.
         com.couchsubs.mobile.core.SpeakerColors.session.reset()
         subtitleServer.onClientsChanged = { count ->
@@ -1700,6 +1768,8 @@ class TranslationService : Service() {
         pipeline?.reset()
         pipeline?.shutdown()
         pipeline = null
+        testClear?.cancel(false)
+        testClear = null
         liveServer = null
         server?.stop()
         LiveState.update { it.copy(pairing = null) }

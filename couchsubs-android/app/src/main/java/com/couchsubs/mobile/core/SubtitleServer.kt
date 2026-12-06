@@ -12,6 +12,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /** TV'de çevirinin oyundaki İngilizce altyazıya göre yeri. */
@@ -120,6 +121,10 @@ class SubtitleServer(
 
         /** `hdmi` parametresi: 1-4 arası tek rakam, değilse null. */
         fun hdmiPort(value: String?): Int? = value?.singleOrNull()?.takeIf { it in '1'..'4' }?.let { it - '0' }
+
+        /** `v` query parameter from `GET /events?v=0.9.134`: numeric dot-separated version, or null if missing/invalid. */
+        fun tvVersionParam(value: String?): String? =
+            value?.trim()?.takeIf { PlacementBox.parseVersion(it) != null }
 
         /** `/hello` yanıtı: uygulama, kurulum kimliği ve bağlı TV sayısı (Mac ve Windows ile aynı biçim). */
         fun helloBody(id: String, tvs: Int): String =
@@ -249,7 +254,7 @@ class SubtitleServer(
         )
     }
 
-    private class Client(val socket: Socket, val viewer: Boolean) {
+    private class Client(val socket: Socket, val viewer: Boolean, val version: String? = null) {
         val output: OutputStream = socket.getOutputStream()
     }
 
@@ -258,6 +263,14 @@ class SubtitleServer(
     private var listener: ServerSocket? = null
     private var pinger: ScheduledExecutorService? = null
     private var lastStyle: SubtitleStyle? = null
+    private var lastTvVersion: String? = null
+    private val sequence = AtomicLong(0)
+
+    /** Increments on every subtitle/clear call; lets test auto-clear skip if a newer line arrived. */
+    val subtitleSequence: Long get() = sequence.get()
+
+    /** Kill switch for phone-side placement box shaping ([PlacementBox.forTv]); phone screen always keeps the raw box. */
+    @Volatile var shapePlacementBox: Boolean = true
 
     /** "Ekran yazılarını altyazıdan ayır" (bkz. [styleFrame]); değişince [sendStyle] yeniden çağrılmalı. */
     @Volatile var setApart: Boolean = true
@@ -282,6 +295,18 @@ class SubtitleServer(
      */
     @Volatile var consolePort: Int? = null
         private set
+
+    /**
+     * TV app version reported on `GET /events?v=...` (e.g. `"0.9.134"`). Null when no version was reported
+     * (old Samsung app.js, gap 0.012) or when any connected TV client is unversioned.
+     */
+    val tvVersion: String?
+        get() = synchronized(lock) {
+            val tvs = clients.filter { !it.viewer }
+            if (tvs.isEmpty()) lastTvVersion
+            else if (tvs.any { it.version == null }) null
+            else tvs.mapNotNull { it.version }.minWithOrNull(Comparator(PlacementBox::compareVersions))
+        }
 
     /** Sunucuyu başlatır ve dinlenen portu döner (port 0 ise rastgele seçilen). */
     fun start(): Int {
@@ -313,19 +338,27 @@ class SubtitleServer(
         sender.shutdown()
     }
 
+    private fun tvBox(box: TextBox?): TextBox? {
+        val placement = synchronized(lock) { lastStyle?.placement } ?: return box
+        return PlacementBox.forTv(box, placement, tvVersion, enabled = shapePlacementBox)
+    }
+
     override fun sendSubtitle(text: String, durationMs: Int, box: TextBox?, replaces: Boolean) {
-        broadcast(subtitleFrame(text, durationMs, box, clock(), replaces = replaces, speakerColors = speakerColors), subtitle = true)
+        sequence.incrementAndGet()
+        broadcast(subtitleFrame(text, durationMs, tvBox(box), clock(), replaces = replaces, speakerColors = speakerColors), subtitle = true)
         onEvent?.invoke(SubtitleEvent.Subtitle(text, durationMs, replaces, box))
     }
 
     override fun sendPresentedSubtitle(text: String, source: String, target: String, durationMs: Int, box: TextBox?, replaces: Boolean) {
+        sequence.incrementAndGet()
         SpeakerColors.presented(text, source, target)
-        broadcast(subtitleFrame(text, durationMs, box, clock(), replaces = replaces, speakerColors = speakerColors,
+        broadcast(subtitleFrame(text, durationMs, tvBox(box), clock(), replaces = replaces, speakerColors = speakerColors,
             source = source, target = target), subtitle = true)
         onEvent?.invoke(SubtitleEvent.Subtitle(text, durationMs, replaces, box))
     }
 
     override fun clear() {
+        sequence.incrementAndGet()
         broadcast(clearFrame(), subtitle = true)
         onEvent?.invoke(SubtitleEvent.Cleared)
     }
@@ -457,7 +490,8 @@ class SubtitleServer(
                     val notify = synchronized(lock) { (access.legacy && !obs && !hasLegacyClient).also { if (it) hasLegacyClient = true } }
                     if (notify) onLegacyClient?.invoke()
                     if (!obs) hdmiPort(request.parameter("hdmi"))?.let { consolePort = it }
-                    openStream(socket, obs, cors, checkedKey)
+                    val version = if (obs) null else tvVersionParam(request.parameter("v"))
+                    openStream(socket, obs, cors, checkedKey, version)
                 }
                 // TV uygulaması ağdaki CouchSubs'ı bu yanıtla tanır.
                 method == "GET" && path == "/obs" && obsOverlay.isNotEmpty() -> respondAndClose(socket, "200 OK", obsOverlay, cors, "text/html; charset=utf-8")
@@ -497,7 +531,7 @@ class SubtitleServer(
         closeQuietly(socket)
     }
 
-    private fun openStream(socket: Socket, viewer: Boolean, cors: String, checkedKey: String) {
+    private fun openStream(socket: Socket, viewer: Boolean, cors: String, checkedKey: String, version: String? = null) {
         val head = StringBuilder()
             .append("HTTP/1.1 200 OK\r\n")
             .append("Content-Type: text/event-stream; charset=utf-8\r\n")
@@ -505,12 +539,13 @@ class SubtitleServer(
             .append("Connection: keep-alive\r\n")
             .append(cors).append("\r\n")
             .append("retry: 2000\n\n")
-        val client = Client(socket, viewer)
+        val client = Client(socket, viewer, version)
         // Başlık, listeye girdikten sonra gelebilecek ilk olaydan önce yazılır (istemci kilidi tutulurken eklenir).
         val count = synchronized(client) {
             val count = synchronized(lock) {
                 if (accessKey != checkedKey) { closeQuietly(socket); return }
                 lastStyle?.let { head.append(styleFrame(it, setApart)) }
+                if (!viewer) lastTvVersion = version
                 clients.add(client)
                 clients.count { !it.viewer }
             }

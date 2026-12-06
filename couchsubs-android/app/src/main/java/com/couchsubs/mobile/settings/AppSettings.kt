@@ -526,6 +526,14 @@ class AppSettings(context: Context) : AreaStore {
         get() = prefs.getInt("tvBottomPercent", 7).coerceIn(0, 85)
         set(value) = prefs.edit().putInt("tvBottomPercent", value.coerceIn(0, 85)).apply()
 
+    /**
+     * Kill switch for phone-side placement box shaping ([com.couchsubs.mobile.core.PlacementBox.forTv]):
+     * default true. Turning off sends raw OCR boxes to the TV without needing an app update.
+     */
+    var accuratePlacement: Boolean
+        get() = prefs.getBoolean("accuratePlacement", true)
+        set(value) = prefs.edit().putBoolean("accuratePlacement", value).apply()
+
     /** TV'deki yazı boyu: 36, 46, 58, 72. */
     var tvFontSize: Int
         get() = prefs.getInt("tvFontSize", 46)

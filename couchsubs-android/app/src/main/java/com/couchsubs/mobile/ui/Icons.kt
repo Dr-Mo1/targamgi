@@ -131,6 +131,81 @@ object CouchIcons {
         }
     }
 
+    /** TV remote control outline (phone remote screen entry). */
+    val Remote: ImageVector by lazy {
+        icon("Remote") {
+            stroke {
+                moveTo(9f, 3f)
+                horizontalLineTo(15f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 17f, y1 = 5f)
+                verticalLineTo(19f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 15f, y1 = 21f)
+                horizontalLineTo(9f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 7f, y1 = 19f)
+                verticalLineTo(5f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 9f, y1 = 3f)
+                close()
+                // Up / down arrows hint inside remote.
+                moveTo(12f, 8f)
+                verticalLineTo(12f)
+                moveTo(10f, 10f)
+                horizontalLineTo(14f)
+            }
+            fill {
+                dot(10.5f, 16f, 1f)
+                dot(13.5f, 16f, 1f)
+            }
+        }
+    }
+
+    /** Up arrow (move subtitle up). */
+    val ArrowUp: ImageVector by lazy {
+        icon("ArrowUp") {
+            stroke {
+                moveTo(12f, 19f)
+                verticalLineTo(5f)
+                moveTo(6f, 11f)
+                lineTo(12f, 5f)
+                lineTo(18f, 11f)
+            }
+        }
+    }
+
+    /** Down arrow (move subtitle down). */
+    val ArrowDown: ImageVector by lazy {
+        icon("ArrowDown") {
+            stroke {
+                moveTo(12f, 5f)
+                verticalLineTo(19f)
+                moveTo(6f, 13f)
+                lineTo(12f, 19f)
+                lineTo(18f, 13f)
+            }
+        }
+    }
+
+    /** Plus sign (increase subtitle size). */
+    val Plus: ImageVector by lazy {
+        icon("Plus") {
+            stroke {
+                moveTo(12f, 5f)
+                verticalLineTo(19f)
+                moveTo(5f, 12f)
+                horizontalLineTo(19f)
+            }
+        }
+    }
+
+    /** Minus sign (decrease subtitle size). */
+    val Minus: ImageVector by lazy {
+        icon("Minus") {
+            stroke {
+                moveTo(5f, 12f)
+                horizontalLineTo(19f)
+            }
+        }
+    }
+
     private inline fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply(block)

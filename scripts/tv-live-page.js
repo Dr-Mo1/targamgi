@@ -29,20 +29,54 @@ const NEWER_THAN_CHROME_58 = [
   'globalThis.queueMicrotask', 'globalThis.AbortController', 'globalThis.ResizeObserver', 'globalThis.globalThis'
 ];
 
-function element(id) {
+function parseCss(value, reference) {
+  if (typeof value !== 'string' || !value || value === 'auto') return NaN;
+  const trimmed = value.trim();
+  if (trimmed.endsWith('px')) return parseFloat(trimmed);
+  if (trimmed.endsWith('%')) return (parseFloat(trimmed) / 100) * reference;
+  return NaN;
+}
+
+function emptyRect() {
+  return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+}
+
+function measureTextBox(el, maxWidth) {
+  const raw = String(el.textContent || el.rawText || '');
+  if (!raw) return { width: 0, height: 0 };
+  const fontSize = parseFloat(el.style.fontSize) || 46;
+  const lineHeight = Math.round(fontSize * 1.22);
+  const lines = raw.split('\n');
+  let longest = 0;
+  for (const line of lines) if (line.length > longest) longest = line.length;
+  const width = Math.min(maxWidth, Math.max(80, Math.round(longest * fontSize * 0.45)));
+  return { width, height: lines.length * lineHeight };
+}
+
+function element(id, pageState) {
   const el = {
-    id, className: '', textContent: '', innerHTML: '', value: '', style: {}, offsetHeight: 0, offsetWidth: 0,
+    id, className: '', textContent: '', innerHTML: '', value: '', style: {},
     scrollHeight: 0, scrollWidth: 0, clientHeight: 0, clientWidth: 0, children: [], childNodes: [], dataset: {},
+    parentNode: null,
     classList: { add() {}, remove() {}, contains: () => false, toggle() {} },
-    appendChild(child) { el.children.push(child); el.childNodes.push(child); return child; },
-    insertBefore(child) { el.children.push(child); el.childNodes.push(child); return child; },
-    removeChild(child) { el.children = el.children.filter((c) => c !== child); el.childNodes = el.children.slice(); return child; },
+    appendChild(child) { if (child) child.parentNode = el; el.children.push(child); el.childNodes.push(child); return child; },
+    insertBefore(child) { if (child) child.parentNode = el; el.children.push(child); el.childNodes.push(child); return child; },
+    removeChild(child) { if (child && child.parentNode === el) child.parentNode = null; el.children = el.children.filter((c) => c !== child); el.childNodes = el.children.slice(); return child; },
     replaceChild(child) { return child; },
     addEventListener() {}, removeEventListener() {}, setAttribute() {}, getAttribute: () => null, removeAttribute() {},
-    focus() {}, blur() {}, querySelector: () => null, querySelectorAll: () => [],
-    getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }),
+    focus() {}, blur() {}, querySelector: () => null, querySelectorAll: () => [], getElementsByTagName: () => [],
+    getBoundingClientRect() { return pageState ? pageState.rectFor(el) : emptyRect(); },
+    getClientRects() { const r = el.getBoundingClientRect(); return r.width > 0 || r.height > 0 ? [r] : []; },
     getContext: () => ({ font: '', measureText: (text) => ({ width: String(text).length * 20 }) })
   };
+  Object.defineProperty(el, 'offsetHeight', {
+    get: () => (pageState ? pageState.offsetHeightFor(el) : 0),
+    set() {}
+  });
+  Object.defineProperty(el, 'offsetWidth', {
+    get: () => (pageState ? pageState.offsetWidthFor(el) : 0),
+    set() {}
+  });
   Object.defineProperty(el, 'firstChild', { get: () => el.children[0] || null });
   Object.defineProperty(el, 'lastChild', { get: () => el.children[el.children.length - 1] || null });
   return el;
@@ -154,9 +188,95 @@ class NodeXHR {
  * status(), shown(), stored(), relaunch(params), close().
  */
 function startPage(options) {
+  const viewportWidth = options.width || 1920;
+  const viewportHeight = options.height || 1080;
   const elements = new Map();
-  for (const id of ['panel', 'panel-tip', 'source-tip', 'no-picture', 'subtitle', 'waiting', 'pairing']) {
-    elements.set(id, Object.assign(element(id), { className: 'hidden' }));
+  const isHidden = (el) => !el || el.className === 'hidden' || (' ' + (el.className || '') + ' ').indexOf(' hidden ') >= 0;
+  const subtitleContainerWidth = () => {
+    const sub = elements.get('subtitle');
+    if (!sub) return viewportWidth;
+    const s = sub.style || {};
+    const leftVal = parseCss(s.left, viewportWidth);
+    const rightVal = parseCss(s.right, viewportWidth);
+    const widthVal = parseCss(s.width, viewportWidth);
+    const left = Number.isNaN(leftVal) ? 0 : leftVal;
+    const right = !Number.isNaN(rightVal) ? viewportWidth - rightVal : (!Number.isNaN(widthVal) ? left + widthVal : viewportWidth);
+    return Math.max(0, right - left) || viewportWidth;
+  };
+  const pageState = {
+    offsetHeightFor(el) {
+      if (el.id === 'subtitle-text') {
+        const sub = elements.get('subtitle');
+        return isHidden(sub) ? 0 : measureTextBox(el, subtitleContainerWidth()).height;
+      }
+      if (el.id === 'subtitle') {
+        if (isHidden(el)) return 0;
+        const txt = elements.get('subtitle-text');
+        return txt ? pageState.offsetHeightFor(txt) : 0;
+      }
+      return pageState.rectFor(el).height;
+    },
+    offsetWidthFor(el) {
+      if (el.id === 'subtitle-text') {
+        const sub = elements.get('subtitle');
+        return isHidden(sub) ? 0 : measureTextBox(el, subtitleContainerWidth()).width;
+      }
+      return pageState.rectFor(el).width;
+    },
+    rectFor(el) {
+      if (el.id === 'subtitle-text') {
+        const sub = elements.get('subtitle');
+        if (isHidden(sub)) return emptyRect();
+        const parent = pageState.rectFor(sub);
+        const size = measureTextBox(el, parent.width || viewportWidth);
+        if (size.height <= 0) return emptyRect();
+        const cx = (parent.left + parent.right) / 2;
+        const left = cx - size.width / 2;
+        const right = cx + size.width / 2;
+        const bottom = parent.bottom;
+        const top = bottom - size.height;
+        return { top, bottom, left, right, width: size.width, height: size.height };
+      }
+      if (isHidden(el)) return emptyRect();
+      const s = el.style || {};
+      if (el.id === 'subtitle') {
+        const leftVal = parseCss(s.left, viewportWidth);
+        const rightVal = parseCss(s.right, viewportWidth);
+        const widthVal = parseCss(s.width, viewportWidth);
+        const left = Number.isNaN(leftVal) ? 0 : leftVal;
+        const right = !Number.isNaN(rightVal) ? viewportWidth - rightVal : (!Number.isNaN(widthVal) ? left + widthVal : viewportWidth);
+        const width = Math.max(0, right - left);
+        const txt = elements.get('subtitle-text');
+        const height = txt ? measureTextBox(txt, width || viewportWidth).height : 0;
+        const topVal = parseCss(s.top, viewportHeight);
+        const bottomVal = parseCss(s.bottom, viewportHeight);
+        let top;
+        let bottom;
+        if (!Number.isNaN(topVal)) { top = topVal; bottom = top + height; }
+        else if (!Number.isNaN(bottomVal)) { bottom = viewportHeight - bottomVal; top = bottom - height; }
+        else { top = 0; bottom = height; }
+        return { top, bottom, left, right, width, height };
+      }
+      const leftVal = parseCss(s.left, viewportWidth);
+      const rightVal = parseCss(s.right, viewportWidth);
+      const widthVal = parseCss(s.width, viewportWidth);
+      const left = Number.isNaN(leftVal) ? 0 : leftVal;
+      const width = !Number.isNaN(widthVal) ? widthVal : (!Number.isNaN(rightVal) ? Math.max(0, viewportWidth - rightVal - left) : 0);
+      const right = left + width;
+      const heightVal = parseCss(s.height, viewportHeight);
+      const topVal = parseCss(s.top, viewportHeight);
+      const bottomVal = parseCss(s.bottom, viewportHeight);
+      const height = !Number.isNaN(heightVal) ? heightVal : (!Number.isNaN(topVal) && !Number.isNaN(bottomVal) ? Math.max(0, viewportHeight - bottomVal - topVal) : 0);
+      let top;
+      let bottom;
+      if (!Number.isNaN(topVal)) { top = topVal; bottom = top + height; }
+      else if (!Number.isNaN(bottomVal)) { bottom = viewportHeight - bottomVal; top = bottom - height; }
+      else { top = 0; bottom = height; }
+      return { top, bottom, left, right, width, height };
+    }
+  };
+  for (const id of ['panel', 'panel-tip', 'source-tip', 'no-picture', 'subtitle', 'subtitle-cover', 'waiting', 'pairing', 'regions', 'demo-badge', 'input-note']) {
+    elements.set(id, Object.assign(element(id, pageState), { className: 'hidden' }));
   }
   const storage = new Map(Object.entries(options.storage || {}));
   const sources = [];
@@ -182,16 +302,16 @@ function startPage(options) {
   };
   const document = {
     hidden: false,
-    documentElement: { clientHeight: 1080, clientWidth: 1920, style: {} },
-    head: element('head'),
-    body: element('body'),
+    documentElement: { clientHeight: viewportHeight, clientWidth: viewportWidth, style: {} },
+    head: element('head', pageState),
+    body: element('body', pageState),
     getElementById(id) {
-      if (!elements.has(id)) elements.set(id, element(id));
+      if (!elements.has(id)) elements.set(id, element(id, pageState));
       return elements.get(id);
     },
     querySelector: () => null,
     querySelectorAll: () => [],
-    createElement: (tag) => element(tag),
+    createElement: (tag) => element(tag, pageState),
     createTextNode: (text) => ({ textContent: String(text), nodeValue: String(text) }),
     addEventListener(name, fn) { (documentListeners[name] = documentListeners[name] || []).push(fn); },
     removeEventListener() {},
@@ -211,11 +331,17 @@ function startPage(options) {
     },
     navigator: { language: 'tr-TR', userAgent: 'Mozilla/5.0 (Linux; Android 8.0.0) Chrome/58.0.3029.125 Safari/537.36' },
     location: { href: 'file:///android_asset/tv/index.html', protocol: 'file:' },
-    innerWidth: 1920,
-    innerHeight: 1080,
+    innerWidth: viewportWidth,
+    innerHeight: viewportHeight,
     devicePixelRatio: 1,
-    getComputedStyle: () => ({ visibility: 'visible', fontSize: '46px', fontWeight: '400', fontFamily: 'sans-serif',
-      lineHeight: '56px', paddingTop: '0px', paddingBottom: '0px', paddingLeft: '0px', paddingRight: '0px' }),
+    getComputedStyle: (target) => ({
+      visibility: target && isHidden(target) ? 'hidden' : 'visible',
+      fontSize: (target && target.style && target.style.fontSize) || '46px',
+      fontWeight: (target && target.style && target.style.fontWeight) || '400',
+      fontFamily: 'sans-serif',
+      lineHeight: '56px',
+      paddingTop: '0px', paddingBottom: '0px', paddingLeft: '0px', paddingRight: '0px'
+    }),
     addEventListener() {},
     removeEventListener() {},
     requestAnimationFrame: undefined
@@ -239,8 +365,10 @@ function startPage(options) {
     get(target, key) { return key in target ? target[key] : context[key]; }
   });
   for (const [key, value] of Object.entries(window)) if (!(key in context)) context[key] = value;
-  for (const name of SOURCES) {
-    vm.runInContext(fs.readFileSync(path.join(root, name), 'utf8'), context, { filename: name });
+  const pageSources = options.sources || (options.appJs ? ['tv-webos/i18n.js', 'tv-android/platform.js', options.appJs] : SOURCES);
+  for (const name of pageSources) {
+    const full = path.isAbsolute(name) ? name : path.join(root, name);
+    vm.runInContext(fs.readFileSync(full, 'utf8'), context, { filename: name });
   }
   const text = (id) => document.getElementById(id).textContent;
   return {

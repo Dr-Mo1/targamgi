@@ -1103,4 +1103,36 @@
     <string name="tvinstall_lg_now_install">كل شيء جاهز. اضغط الزر في الأسفل.</string>
     <string name="tvinstall_live_restart">بعد تعديل الإعداد أعد تشغيل التلفزيون بالكامل: اضغط زر التشغيل في جهاز التحكم مطولًا حتى يظهر شعار سامسونج.</string>
     <!-- 1.0.56 onboarding (end) -->
+    <!-- Accurate TV placement + phone remote screen (begin) -->
+    <string name="settings_accurate_placement">ضبط موضع الترجمة تلقائيًا</string>
+    <string name="settings_accurate_placement_short">يوسّع التغطية لإخفاء النص الإنجليزي ويقرّب النص في «أعلى» و«أسفل». أوقفه إذا حجبت التغطية نصًا مجاورًا.</string>
+    <string name="remote_open">جهاز التحكم بالترجمة</string>
+    <string name="remote_open_note">حرّك الترجمة لأعلى ولأسفل وغيّر حجمها من الهاتف.</string>
+    <string name="remote_title">جهاز التحكم بالترجمة</string>
+    <string name="remote_tv_connected">متصل بالتلفزيون</string>
+    <string name="remote_tv_disconnected">التلفزيون غير متصل</string>
+    <string name="remote_tv_disconnected_note">افتح تطبيق الترجمة على التلفزيون ليتصل بالهاتف فورًا.</string>
+    <string name="remote_position_section">ارتفاع الترجمة على الشاشة</string>
+    <string name="remote_fixed_only_hint">التحريك لأعلى ولأسفل يعمل في وضع «ثابت» فقط.</string>
+    <string name="remote_move_up">لأعلى</string>
+    <string name="remote_move_down">لأسفل</string>
+    <string name="remote_reset_position" formatted="false">إعادة الارتفاع الافتراضي (7%)</string>
+    <string name="remote_position_limits_note" formatted="false">يتراوح الارتفاع بين 3% و85%. إذا حرّكت الترجمة بجهاز تحكم التلفزيون، تبدأ الخطوة الأولى من الهاتف من الرقم الظاهر هنا.</string>
+    <string name="remote_size_smaller">تصغير</string>
+    <string name="remote_size_larger">تكبير</string>
+    <string name="remote_reset_size" formatted="false">إعادة الحجم الافتراضي (100%)</string>
+    <string name="remote_test_section">اختبار ومعاينة على التلفزيون</string>
+    <string name="remote_test_button">نص تجريبي</string>
+    <string name="remote_preview_start">معاينة مستمرة</string>
+    <string name="remote_preview_stop">إيقاف المعاينة</string>
+    <string name="remote_test_note">يعرض «نص تجريبي» سطرًا واحدًا لمدة 8 ثوانٍ، بينما تعرض «معاينة مستمرة» سطورًا متتابعة لترى الموضع والحجم مباشرة.</string>
+    <string name="remote_switch_fixed_title">التبديل إلى الوضع الثابت؟</string>
+    <string name="remote_switch_fixed_body">تحريك الترجمة لأعلى ولأسفل يتطلب وضع «ثابت». هل تريد التبديل إليه الآن؟</string>
+    <string name="remote_switch_fixed_confirm">تبديل</string>
+    <string name="remote_preview_line_1">لا وقت لدينا نضيعه هنا.</string>
+    <string name="remote_preview_line_2">سارة: الباب لن يصمد أكثر من ذلك!</string>
+    <string name="remote_preview_line_3">ابقَ قريبًا مني.</string>
+    <string name="remote_preview_line_4">الطريق أمامنا خطير جدًا.</string>
+    <string name="remote_preview_line_5">انتظر! مَن تكون أنت؟</string>
+    <!-- Accurate TV placement + phone remote screen (end) -->
 </resources>
