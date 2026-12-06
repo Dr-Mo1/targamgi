@@ -123,7 +123,13 @@ class MainActivity : ComponentActivity() {
                 // Masaüstündeki gibi: uygulama açılınca ve TV her bağlandığında TV'deki CouchSubs sürümüne bakılır;
                 // eskiyse ana ekran "TV uygulamasını güncelle" önerir.
                 val tvConnected = status.connectedTvs > 0
-                LaunchedEffect(tvConnected) { TvAppUpdate.check(applicationContext) }
+                LaunchedEffect(tvConnected) {
+                    if (tvConnected) {
+                        getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, true).apply()
+                    }
+                    TvAppUpdate.check(applicationContext)
+                }
                 LaunchedEffect(Unit) {
                     while (true) {
                         delay(UpdatePolicy.CHECK_INTERVAL_MS)
@@ -134,6 +140,7 @@ class MainActivity : ComponentActivity() {
                     val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
                         destination.route?.let {
                             val name = it.substringBefore('/')
+                            com.couchsubs.mobile.core.Log.i("CouchSubsNav", "screen: $name")
                             Telemetry.screen(name)
                             ActivityLog.screen(name)
                         }
@@ -208,6 +215,14 @@ class MainActivity : ComponentActivity() {
                             onTvUpdate = { tv ->
                                 TvAppUpdate.pending = tv
                                 navigation.navigate(Routes.TV_INSTALL)
+                            },
+                            onTvInstall = { brand ->
+                                if (brand != null) {
+                                    settings.tvInstallBrand = brand
+                                    navigation.navigate(Routes.TV_INSTALL)
+                                } else {
+                                    navigation.navigate(Routes.TARGET)
+                                }
                             },
                             onHome = currentEntry?.destination?.route == Routes.MAIN,
                         )

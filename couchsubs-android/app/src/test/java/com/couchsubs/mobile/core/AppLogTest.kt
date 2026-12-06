@@ -153,4 +153,102 @@ class AppLogTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun reportKeepsASessionThatEndedMinutesAgo() {
+        val dir = Files.createTempDirectory("applog-recent").toFile()
+        try {
+            val before = AppLogBuffer(initialDir = dir, maxLines = 100, maxFileBytes = 1024L * 1024L)
+            before.append("12-05 19:00:00.000 E/Tv: problem-before-reopen")
+            before.flushSync()
+            val reopened = AppLogBuffer(initialDir = dir, maxLines = 100, maxFileBytes = 1024L * 1024L)
+            reopened.startSession(dir)
+            reopened.append("12-05 19:05:00.000 I/Help: pressed")
+            reopened.flushSync()
+            val log = reopened.readCurrentSession(ReportLog.MAX_CHARS)
+            assertTrue(log.contains("problem-before-reopen"))
+            assertTrue(log.indexOf("problem-before-reopen") < log.indexOf("I/Help: pressed"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newSessionReportLogContainsOnlyCurrentSessionNotPreviousDays() {
+        val dir = Files.createTempDirectory("applog-session").toFile()
+        try {
+            // Simulate an earlier session (e.g. 12-03 / 12-04) that wrote and flushed to disk.
+            val oldSession = AppLogBuffer(initialDir = dir, maxLines = 100, maxFileBytes = 1024L * 1024L)
+            oldSession.append("12-03 20:00:00.000 I/OldSession: stale-day-1")
+            oldSession.append("12-04 21:00:00.000 I/OldSession: stale-day-2")
+            oldSession.flushSync()
+            File(dir, AppLogBuffer.CURRENT_FILE).setLastModified(System.currentTimeMillis() - 2 * 24 * 3600_000L)
+
+            // Simulate a fresh app launch on 12-05 using startSession (the old attach + readAll
+            // behaviour would include 12-03/12-04 lines in the attached support log).
+            val newSession = AppLogBuffer(maxLines = 100, maxFileBytes = 1024L * 1024L)
+            newSession.startSession(dir)
+            newSession.append("12-05 18:10:00.000 I/CouchSubsApp: session start")
+            newSession.flushSync()
+            newSession.append("12-05 18:10:05.000 I/SetupHelp: help tapped: pair")
+
+            val reportLog = newSession.readCurrentSession(ReportLog.MAX_CHARS)
+            assertFalse("Stale 12-03 log must not leak into current session report", reportLog.contains("12-03"))
+            assertFalse("Stale 12-04 log must not leak into current session report", reportLog.contains("12-04"))
+            assertEquals(
+                "12-05 18:10:00.000 I/CouchSubsApp: session start\n" +
+                    "12-05 18:10:05.000 I/SetupHelp: help tapped: pair\n",
+                reportLog,
+            )
+
+            // Previous session file is still preserved on disk and readAll() continues to include history.
+            assertTrue(File(dir, AppLogBuffer.PREVIOUS_FILE).readText().contains("stale-day-2"))
+            assertTrue(newSession.readAll().contains("stale-day-2"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun currentSessionHandlesInSessionRotationCapAndScrubbing() {
+        val dir = Files.createTempDirectory("applog-session-rotate").toFile()
+        try {
+            // Prior day data on disk before new session starts.
+            File(dir, AppLogBuffer.CURRENT_FILE).writeText("12-03 10:00:00.000 I/Old: ancient\n")
+
+            // Small maxFileBytes (60 bytes) forces rotation during this session.
+            val session = AppLogBuffer(maxLines = 100, maxFileBytes = 60L)
+            session.startSession(dir)
+            session.append("12-05 19:00:01.000 I/Nav: screen-1 token=secretA")
+            session.append("12-05 19:00:02.000 I/Nav: screen-2 npsso=psn_secret_val")
+            session.append("12-05 19:00:03.000 I/Nav: screen-3 user@example.com")
+            session.flushSync()
+            session.append("12-05 19:00:04.000 I/Help: code=psnCode123 key=apiKey999")
+
+            val raw = session.readCurrentSession(ReportLog.MAX_CHARS)
+            assertFalse(raw.contains("12-03"))
+            assertTrue(raw.contains("screen-2"))
+            assertTrue(raw.contains("screen-3"))
+            assertTrue(raw.contains("12-05 19:00:04.000 I/Help:"))
+
+            // Size cap keeps the newest tail.
+            val capped = session.readCurrentSession(maxChars = 55)
+            assertEquals(55, capped.length)
+            assertTrue(capped.endsWith("key=apiKey999\n"))
+
+            // Combined report scrubs tokens, keys, PSN credentials, and emails.
+            val combined = ReportLog.combine(raw, "", cap = ReportLog.MAX_CHARS)
+            assertFalse(combined.contains("secretA"))
+            assertFalse(combined.contains("psn_secret_val"))
+            assertFalse(combined.contains("user@example.com"))
+            assertFalse(combined.contains("psnCode123"))
+            assertFalse(combined.contains("apiKey999"))
+            assertTrue(combined.contains("npsso=***"))
+            assertTrue(combined.contains("code=***"))
+            assertTrue(combined.contains("key=***"))
+            assertTrue(combined.contains("***@***"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -102,6 +102,7 @@ fun MainScreen(
     onRemote: () -> Unit = {},
     onHistory: () -> Unit = {},
     onTvUpdate: (InstalledTv) -> Unit = {},
+    onTvInstall: (com.couchsubs.mobile.tv.TvBrand?) -> Unit = { onTarget() },
     onHome: Boolean = true,
 ) {
     val context = LocalContext.current
@@ -127,7 +128,7 @@ fun MainScreen(
             // Başlatınca ve durdurunca boşta ve çeviri ekranları solarak yer değiştirir.
             AnimatedContent(status.running, transitionSpec = { fadeIn(tween(MOTION_MS)) togetherWith fadeOut(tween(MOTION_MS)) },
                 label = "running") { running ->
-                if (running) RunningScreen(status, topBar, if (status.demo) onExitDemo else onStop, onPhoneView, onTvUpdate, onPacks, onRemote)
+                if (running) RunningScreen(status, topBar, if (status.demo) onExitDemo else onStop, onPhoneView, onTvInstall, onPacks, onRemote)
                 else ScreenScaffold(top = topBar, bottom = {
                     // PS5 eşlenmemişse (kurulum atlandı) başlatmak yerine eşleme açılır.
                     if (!paired) {
@@ -155,6 +156,29 @@ fun MainScreen(
                         }
                     }
                     SubtitlePlaceTile(settings = settings, connectedTvs = status.connectedTvs, onSetupTv = onTarget)
+                    val everConnected = remember(status.connectedTvs, settings.installedTv, settings.tvName, onHome) {
+                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                            .getBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false)
+                    }
+                    val idleTvAlert = com.couchsubs.mobile.tv.TvMissingPolicy.decide(
+                        showsOnTv = place.showsOnTv,
+                        demo = false,
+                        running = false,
+                        elapsedMs = 0L,
+                        connectedTvs = status.connectedTvs,
+                        installedTv = settings.installedTv,
+                        tvName = settings.tvName,
+                        savedBrand = settings.tvInstallBrand,
+                        samsungAppSeenHost = settings.samsungAppSeenHost,
+                        tvAppEverConnected = everConnected,
+                    )
+                    if (idleTvAlert !is com.couchsubs.mobile.tv.TvMissingAlert.None) {
+                        val host = settings.installedTv?.host
+                        val otherNetwork = remember(host) {
+                            host != null && com.couchsubs.mobile.tv.TvOpenProblem.otherNetwork(host, com.couchsubs.mobile.remoteplay.ConsoleDiscovery.localIPv4())
+                        }
+                        TvOpenCard(idleTvAlert, problem = null, otherNetwork = otherNetwork, onInstall = onTvInstall)
+                    }
                     if (status.connectedTvs > 0) TvRemoteEntryTile(onRemote)
                     if (paired) TranslationStartDisc(onStart = onStart)
                     if (!paired) Spacer(Modifier.height(Tokens.Space.screen))
@@ -216,7 +240,7 @@ private fun DemoHeader(onExit: () -> Unit) {
 /** Çeviri sürerken (tuval Telefon-Calisiyor): süre, paket, canlı satır ve önceki satırlar, sayılar. */
 @Composable
 private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, onStop: () -> Unit, onPhoneView: () -> Unit,
-                          onTvInstall: (InstalledTv) -> Unit = {}, onPacks: () -> Unit = {}, onRemote: () -> Unit = {}) {
+                          onTvInstall: (com.couchsubs.mobile.tv.TvBrand?) -> Unit = {}, onPacks: () -> Unit = {}, onRemote: () -> Unit = {}) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -261,15 +285,31 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
         AccountBanners()
         // Telefon kilitlenebilir (TV'ye ya da telefona çevirirken): pil kısıtlaması açıksa çeviri ekran kapanınca durabilir.
         if (!status.demo) BackgroundLimitNote()
-        // TV uygulaması bağlı değil: CouchSubs TV'de nerede bulunur (markaya göre), otomatik açma neden olmadı ve
-        // "Otomatik açmayı dene" (Windows, Mac ve iPhone ile aynı).
-        if (!status.demo && Services.settings.target.showsOnTv && status.connectedTvs == 0)
-            Services.settings.installedTv?.let { tv ->
-                val otherNetwork = remember(status.tvOpenProblem, tv.host) {
-                    com.couchsubs.mobile.tv.TvOpenProblem.otherNetwork(tv.host, com.couchsubs.mobile.remoteplay.ConsoleDiscovery.localIPv4())
-                }
-                TvOpenCard(tv.brand, status.tvOpenProblem, otherNetwork) { onTvInstall(tv) }
+        // TV uygulaması bağlı değil: kısa bir beklemeden sonra kurulum/açma kartı gösterilir (TvMissingPolicy).
+        val runningSettings = Services.settings
+        val everConnected = remember(status.connectedTvs, runningSettings.installedTv, runningSettings.tvName) {
+            context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false)
+        }
+        val runningTvAlert = com.couchsubs.mobile.tv.TvMissingPolicy.decide(
+            showsOnTv = runningSettings.target.showsOnTv,
+            demo = status.demo,
+            running = status.running,
+            elapsedMs = (now - status.startedAt).coerceAtLeast(0L),
+            connectedTvs = status.connectedTvs,
+            installedTv = runningSettings.installedTv,
+            tvName = runningSettings.tvName,
+            savedBrand = runningSettings.tvInstallBrand,
+            samsungAppSeenHost = runningSettings.samsungAppSeenHost,
+            tvAppEverConnected = everConnected,
+        )
+        if (runningTvAlert !is com.couchsubs.mobile.tv.TvMissingAlert.None) {
+            val host = runningSettings.installedTv?.host
+            val otherNetwork = remember(status.tvOpenProblem, host) {
+                host != null && com.couchsubs.mobile.tv.TvOpenProblem.otherNetwork(host, com.couchsubs.mobile.remoteplay.ConsoleDiscovery.localIPv4())
             }
+            TvOpenCard(runningTvAlert, status.tvOpenProblem, otherNetwork, onInstall = onTvInstall)
+        }
         val current = status.recent.firstOrNull()
         // İlk altyazı gelene kadar ve bağlantı koptuğunda: kolu açınca PS5'te ana hesap seçilmeli (GitHub #231, MainAccountTip).
         if (com.couchsubs.mobile.remoteplay.MainAccountTip.visible(ps5 = !Services.settings.xbox, demo = status.demo,
@@ -313,19 +353,39 @@ private fun TvRemoteEntryTile(onClick: () -> Unit) {
  * ("ilk başta olmadı, TV'den de uygulamayı açmak lazımmış", 21 Kas). Düğme açma döngüsünü beklemeden yeniden denetir.
  */
 @Composable
-private fun TvOpenCard(brand: com.couchsubs.mobile.tv.TvBrand, problem: com.couchsubs.mobile.tv.TvOpenProblem?,
-                       otherNetwork: Boolean, onInstall: () -> Unit) {
-    Tile(Modifier.fillMaxWidth()) {
-        Text(stringResource(com.couchsubs.mobile.tv.TvOpenProblem.openOnTv(brand)), style = Tokens.Type.body, color = Tokens.Color.text)
-        (if (otherNetwork) R.string.tv_open_other_network else com.couchsubs.mobile.tv.TvOpenProblem.reason(problem))?.let {
-            Text(stringResource(it), style = Tokens.Type.caption, color = Tokens.Color.warning)
+private fun TvOpenCard(
+    alert: com.couchsubs.mobile.tv.TvMissingAlert,
+    problem: com.couchsubs.mobile.tv.TvOpenProblem?,
+    otherNetwork: Boolean,
+    onInstall: (com.couchsubs.mobile.tv.TvBrand?) -> Unit,
+) {
+    when (alert) {
+        com.couchsubs.mobile.tv.TvMissingAlert.None -> Unit
+        is com.couchsubs.mobile.tv.TvMissingAlert.InstallOrSetup -> Tile(Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(if (alert.brand != null) R.string.tv_missing_install else R.string.tv_missing_setup),
+                style = Tokens.Type.body,
+                color = Tokens.Color.text,
+            )
+            if (otherNetwork) {
+                Text(stringResource(R.string.tv_open_other_network), style = Tokens.Type.caption, color = Tokens.Color.warning)
+            }
+            SecondaryButton(stringResource(if (alert.brand != null) R.string.tvinstall_entry else R.string.subtitle_place_tv_setup_button)) {
+                onInstall(alert.brand)
+            }
         }
-        SecondaryButton(stringResource(R.string.tv_open_try)) {
-            com.couchsubs.mobile.tv.TvOpenRetry.request()
-            com.couchsubs.mobile.service.LiveState.update { it.copy(tvOpenProblem = null) }
+        is com.couchsubs.mobile.tv.TvMissingAlert.OpenInstalled -> Tile(Modifier.fillMaxWidth()) {
+            Text(stringResource(com.couchsubs.mobile.tv.TvOpenProblem.openOnTv(alert.tv.brand)), style = Tokens.Type.body, color = Tokens.Color.text)
+            (if (otherNetwork) R.string.tv_open_other_network else com.couchsubs.mobile.tv.TvOpenProblem.reason(problem))?.let {
+                Text(stringResource(it), style = Tokens.Type.caption, color = Tokens.Color.warning)
+            }
+            SecondaryButton(stringResource(R.string.tv_open_try)) {
+                com.couchsubs.mobile.tv.TvOpenRetry.request()
+                com.couchsubs.mobile.service.LiveState.update { it.copy(tvOpenProblem = null) }
+            }
+            // TV uygulaması kurulu değilse ya da açılmıyorsa bu telefondan kurulur (iPhone'daki "TV uygulamasını bu telefondan kur").
+            GhostButton(stringResource(R.string.tvinstall_entry)) { onInstall(alert.tv.brand) }
         }
-        // TV uygulaması kurulu değilse ya da açılmıyorsa bu telefondan kurulur (iPhone'daki "TV uygulamasını bu telefondan kur").
-        GhostButton(stringResource(R.string.tvinstall_entry), onClick = onInstall)
     }
 }
 

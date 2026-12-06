@@ -27,9 +27,29 @@ class AppLogBuffer(
     private val ring = ArrayDeque<String>()
     private val pending = ArrayDeque<String>()
     @Volatile private var dir: File? = initialDir
+    private var rotatedInSession = false
+    /** When the session before this one last wrote its log (0 = none). */
+    private var previousEndedAt = 0L
 
     fun attach(directory: File) {
         dir = directory
+    }
+
+    /**
+     * Begins a new app session in [directory]: rotates any non-empty `current.log` from a previous
+     * session into `previous.log` so [readCurrentSession] returns only this session's log while
+     * preserving the previous session on disk.
+     */
+    fun startSession(directory: File) {
+        synchronized(fileLock) {
+            dir = directory
+            rotatedInSession = false
+            val current = File(directory, CURRENT_FILE)
+            previousEndedAt = if (current.isFile && current.length() > 0L) current.lastModified() else 0L
+            if (current.isFile && current.length() > 0L) {
+                runCatching { rotate(current, File(directory, PREVIOUS_FILE)) }
+            }
+        }
     }
 
     fun append(line: String) {
@@ -109,6 +129,39 @@ class AppLogBuffer(
         }
     }
 
+    /**
+     * Returns only lines recorded during the current session (`previous.log` only if this session
+     * rotated `current.log` into it, then `current.log`, then any unflushed in-memory lines),
+     * newest last, capped at [maxChars] characters.
+     */
+    fun readCurrentSession(maxChars: Int = DEFAULT_READ_CAP): String {
+        if (maxChars <= 0) return ""
+        return synchronized(fileLock) {
+            val out = StringBuilder()
+            val targetDir = dir
+            if (targetDir != null) {
+                // Customers often reopen the app before pressing «أحتاج مساعدة»: a session that ended a short while ago is
+                // kept too (the newest lines still win the cap). Older sessions stay out (the 12-05 reports carried 12-03/04 logs).
+                if (rotatedInSession || System.currentTimeMillis() - previousEndedAt <= RECENT_PREVIOUS_MS) {
+                    appendFileTail(out, File(targetDir, PREVIOUS_FILE), maxChars)
+                }
+                appendFileTail(out, File(targetDir, CURRENT_FILE), maxChars)
+                val unflushed = synchronized(lock) { pending.toList() }
+                for (line in unflushed) {
+                    appendChunk(out, line, maxChars)
+                    appendChunk(out, "\n", maxChars)
+                }
+            } else {
+                val snapshot = synchronized(lock) { ring.toList() }
+                for (line in snapshot) {
+                    appendChunk(out, line, maxChars)
+                    appendChunk(out, "\n", maxChars)
+                }
+            }
+            out.toString()
+        }
+    }
+
     private fun writeBatch(targetDir: File, batch: List<String>) {
         if (!targetDir.exists()) targetDir.mkdirs()
         val current = File(targetDir, CURRENT_FILE)
@@ -123,6 +176,7 @@ class AppLogBuffer(
                     stream?.close()
                     stream = null
                     rotate(current, previous)
+                    rotatedInSession = true
                     currentSize = 0L
                 }
                 if (stream == null) stream = FileOutputStream(current, true)
@@ -175,6 +229,8 @@ class AppLogBuffer(
         const val DEFAULT_MAX_LINES = 3000
         const val DEFAULT_MAX_FILE_BYTES = 1024L * 1024L
         const val DEFAULT_READ_CAP = 200_000
+        /** A previous session that ended within this window is still part of the report. */
+        const val RECENT_PREVIOUS_MS = 30 * 60_000L
         const val CURRENT_FILE = "current.log"
         const val PREVIOUS_FILE = "previous.log"
     }
@@ -209,7 +265,7 @@ object Log {
 
     fun init(filesDir: File) {
         if (!initialized.compareAndSet(false, true)) return
-        buffer.attach(File(filesDir, "applog"))
+        buffer.startSession(File(filesDir, "applog"))
         val exec = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "CouchSubs applog").apply { isDaemon = true }
         }
@@ -236,6 +292,8 @@ object Log {
     fun flushSync() = buffer.flushSync()
 
     fun readAll(maxChars: Int = AppLogBuffer.DEFAULT_READ_CAP): String = buffer.readAll(maxChars)
+
+    fun readCurrentSession(maxChars: Int = AppLogBuffer.DEFAULT_READ_CAP): String = buffer.readCurrentSession(maxChars)
 
     internal fun memoryLines(): List<String> = buffer.memoryLines()
 

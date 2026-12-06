@@ -724,6 +724,8 @@
     <string name="tv_open_not_opened">Couldn\'t open it automatically: the TV got the open command but didn\'t open the translation app. Open it on the TV with the remote.</string>
     <string name="tv_open_try">Try opening automatically</string>
     <string name="tv_open_wizard_note">Every time you start translating, the translation app tries to open the TV app by itself. If it doesn\'t open, open the translation app on the TV.</string>
+    <string name="tv_missing_install">The TV app has not connected yet. If SubTV is not installed on your TV, install it from this phone, or open it on the TV if it is already installed.</string>
+    <string name="tv_missing_setup">The TV app has not connected yet. Choose your TV and install the SubTV app on it so subtitles appear on the TV.</string>
     <string name="engine_local">Local model</string>
     <string name="local_ai_address">Server address</string>
     <string name="local_ai_model">Model name</string>

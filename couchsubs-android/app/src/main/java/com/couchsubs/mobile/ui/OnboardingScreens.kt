@@ -91,6 +91,7 @@ internal fun NeedHelpButton(step: String, problem: String?) {
         problem?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.help_problem, it.replace(Regex("\\s+"), " ").take(300)) },
     ).joinToString("\n")
     GhostButton(stringResource(R.string.help_button)) {
+        com.couchsubs.mobile.core.Log.i("SetupHelp", "help tapped: $step")
         // Item 6 (12-04): a diagnostics report with the same text goes to the panel, so the owner finds it by the account
         // number from the WhatsApp message. The log rides along only when automatic reports are on (the user's choice).
         Services.scope.launch {
@@ -296,8 +297,18 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand) -> Unit)?
         tvs = withContext(Dispatchers.IO) { runCatching { TvDiscovery.search() }.getOrDefault(emptyList()) }
     }
     fun choose(tv: FoundTv) {
+        val changedTv = chosen?.brand != tv.brand || (tv.host.isNotBlank() && chosen?.host != tv.host)
         // Android TV'nin adresi bilinmiyorsa (elle seçildi) TV uygulaması telefonu kendisi bulur; kayıt yalnız adla olur.
         if (tv.host.isNotBlank()) chosen = com.couchsubs.mobile.tv.TvChoice.select(chosen, tv).also { settings.installedTv = it }
+        else if (chosen != null && chosen?.brand != tv.brand) {
+            chosen = null
+            settings.installedTv = null
+        }
+        if (changedTv) {
+            context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false).apply()
+        }
+        settings.tvInstallBrand = tv.brand
         chosenName = tv.name
         settings.tvName = tv.name
         if (!target.showsOnTv) target = SubtitleTarget.BOTH
@@ -322,6 +333,7 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand) -> Unit)?
             settings.target = if (target.showsOnTv) SubtitleTarget.BOTH else SubtitleTarget.PHONE
             // Seçim yapılmadıysa ağda görülen ilk TV (açık kart bir markaysa o markanınki) kullanılır (eski davranış).
             if (chosen == null && target.showsOnTv) tvs?.firstOrNull { open?.brand == null || it.brand == open?.brand }?.let { choose(it) }
+            if (chosen == null && target.showsOnTv && open?.brand != null) settings.tvInstallBrand = open?.brand
             settings.onboarded = true
             onDone()
         }

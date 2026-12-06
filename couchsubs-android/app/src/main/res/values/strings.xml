@@ -729,6 +729,8 @@
     <string name="tv_open_not_opened">تعذّر الفتح تلقائيًا: استلم التلفزيون أمر الفتح لكنه لم يفتح تطبيق التلفزيون. افتحه يدويًا بجهاز التحكم.</string>
     <string name="tv_open_try">محاولة الفتح تلقائيًا</string>
     <string name="tv_open_wizard_note">يحاول SubTV فتح تطبيق التلفزيون عند بدء الترجمة. إن لم يفتح، افتح تطبيق التلفزيون يدويًا بجهاز التحكم.</string>
+    <string name="tv_missing_install">لم يتصل تطبيق التلفزيون بعد. إن لم يكن SubTV مثبتًا على التلفزيون فثبّته من هذا الهاتف، أو افتحه على التلفزيون إن كان مثبتًا.</string>
+    <string name="tv_missing_setup">لم يتصل تطبيق التلفزيون بعد. اختر نوع التلفزيون وثبّت تطبيق SubTV عليه لتظهر الترجمة على شاشته.</string>
     <string name="engine_local">نموذج محلي</string>
     <string name="local_ai_address">عنوان الخادم</string>
     <string name="local_ai_model">اسم النموذج</string>

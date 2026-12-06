@@ -266,7 +266,7 @@ object ProblemReporter {
     }
 
     private fun logTail(): String =
-        ReportLog.combine(com.couchsubs.mobile.core.Log.readAll(ReportLog.MAX_CHARS), logcatTail())
+        ReportLog.combine(com.couchsubs.mobile.core.Log.readCurrentSession(ReportLog.MAX_CHARS), logcatTail())
 
     private fun logcatTail(): String = try {
         val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "600", "--pid", Process.myPid().toString()))

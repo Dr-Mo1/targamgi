@@ -34,7 +34,10 @@ class CouchSubsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // The in-app log must never stop the app from starting.
-        runCatching { Log.init(filesDir) }
+        runCatching {
+            Log.init(filesDir)
+            Log.i("CouchSubsApp", "session start v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        }
         if (com.couchsubs.mobile.update.RescueMarker.onAppStart(filesDir, BuildConfig.VERSION_CODE)) {
             rescueMode = true
             return
