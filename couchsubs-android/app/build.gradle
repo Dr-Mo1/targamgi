@@ -184,6 +184,316 @@ tasks.withType(Test).configureEach {
     systemProperty 'targamgi.repoRoot', repoRoot.absolutePath
 }
 
+// The released LG package is signed upstream only by its web assets. Keep the ar/tar member order and paths while
+// changing the launcher title, then bump every package-version field so webOS refreshes its cached launcher metadata.
+def readArEntries = { byte[] archive ->
+    def entries = []
+    new org.apache.commons.compress.archivers.ar.ArArchiveInputStream(new ByteArrayInputStream(archive)).withCloseable { input ->
+        for (def entry = input.nextArEntry; entry != null; entry = input.nextArEntry) {
+            if (entry.length > Integer.MAX_VALUE) throw new GradleException("${entry.name}: ar üyesi çok büyük")
+            def bytes = input.readNBytes((int) entry.length)
+            if (bytes.length != entry.length) throw new GradleException("${entry.name}: ar üyesi eksik")
+            entries << [entry: entry, bytes: bytes]
+        }
+    }
+    entries
+}
+def writeArEntries = { List entries ->
+    def bytes = new ByteArrayOutputStream()
+    new org.apache.commons.compress.archivers.ar.ArArchiveOutputStream(bytes).withCloseable { output ->
+        entries.each { item ->
+            def source = item.entry
+            def entry = new org.apache.commons.compress.archivers.ar.ArArchiveEntry(source.name, item.bytes.length,
+                source.userId, source.groupId, source.mode, source.lastModified)
+            output.putArchiveEntry(entry)
+            output.write(item.bytes)
+            output.closeArchiveEntry()
+        }
+        output.finish()
+    }
+    bytes.toByteArray()
+}
+def readTarGzEntries = { byte[] archive ->
+    def entries = []
+    def gzip = new org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream(new ByteArrayInputStream(archive))
+    new org.apache.commons.compress.archivers.tar.TarArchiveInputStream(gzip).withCloseable { input ->
+        for (def entry = input.nextTarEntry; entry != null; entry = input.nextTarEntry) {
+            if (entry.size > Integer.MAX_VALUE) throw new GradleException("${entry.name}: tar üyesi çok büyük")
+            def bytes = input.readNBytes((int) entry.size)
+            if (bytes.length != entry.size) throw new GradleException("${entry.name}: tar üyesi eksik")
+            entries << [entry: entry, bytes: bytes]
+        }
+    }
+    entries
+}
+def writeTarGzEntries = { List entries ->
+    def bytes = new ByteArrayOutputStream()
+    def gzip = new org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(bytes)
+    new org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(gzip).withCloseable { output ->
+        output.setLongFileMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.LONGFILE_POSIX)
+        output.setBigNumberMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.BIGNUMBER_POSIX)
+        entries.each { item ->
+            def source = item.entry
+            def entry = new org.apache.commons.compress.archivers.tar.TarArchiveEntry(source.name, source.linkFlag)
+            entry.mode = source.mode
+            entry.userId = source.longUserId
+            entry.groupId = source.longGroupId
+            entry.modTime = source.modTime
+            entry.linkName = source.linkName
+            entry.userName = source.userName
+            entry.groupName = source.groupName
+            entry.size = item.bytes.length
+            source.extraPaxHeaders.each { key, value -> entry.addPaxHeader(key, value) }
+            output.putArchiveEntry(entry)
+            output.write(item.bytes)
+            output.closeArchiveEntry()
+        }
+        output.finish()
+    }
+    bytes.toByteArray()
+}
+def normalizedArchivePath = { String path -> path.replace('\\', '/').replaceFirst('^\\./', '') }
+def replaceJsonString = { String text, String field, String value ->
+    def pattern = java.util.regex.Pattern.compile('(\\"' + java.util.regex.Pattern.quote(field) + '\\"\\s*:\\s*\\")[^\\"]*(\\")')
+    def matcher = pattern.matcher(text)
+    if (!matcher.find()) throw new GradleException("appinfo/packageinfo: ${field} alanı yok")
+    matcher.replaceFirst(java.util.regex.Matcher.quoteReplacement(matcher.group(1) + value + matcher.group(2)))
+}
+def tvI18nFile = file("$repoRoot/tv-webos/i18n.js")
+def tvI18nText = tvI18nFile.getText('UTF-8')
+def i18nKeys = { String text, String language ->
+    def block = java.util.regex.Pattern.compile('(?ms)^    ' + java.util.regex.Pattern.quote(language) + ': \\{\\r?\\n(.*?)^    \\},?\\r?$').matcher(text)
+    if (!block.find()) throw new GradleException("i18n.js: ${language} sözlüğü yok")
+    def keys = []
+    def keyMatcher = java.util.regex.Pattern.compile('(?m)^      ([A-Za-z][A-Za-z0-9]*):').matcher(block.group(1))
+    while (keyMatcher.find()) keys << keyMatcher.group(1)
+    keys
+}
+def enI18nKeys = i18nKeys(tvI18nText, 'en')
+def arI18nKeys = i18nKeys(tvI18nText, 'ar')
+if (enI18nKeys != arI18nKeys) throw new GradleException("i18n.js: İngilizce/Arapça anahtarları eşleşmiyor: en=${enI18nKeys}, ar=${arI18nKeys}")
+if (!(tvI18nText =~ /(?m)^  var lang = 'ar';$/).find()) throw new GradleException('i18n.js: Arapça zorunlu seçilmemiş')
+if (tvI18nText.contains('CouchSubs')) throw new GradleException('i18n.js: kullanıcı metninde eski uygulama adı kaldı')
+// Panel RTL'de: logo ile başlık ve başlık ile sürüm arasındaki boşluk sağ/sol yer değiştirir (ترجمجي 12-06).
+def tvRtlStyle = '  <style>#panel[dir="rtl"] .title .logo{margin-right:0;margin-left:16px}#panel[dir="rtl"] #app-version{margin-left:0;margin-right:12px}</style>'
+def rewriteTvIndex = { String original ->
+    def title = java.util.regex.Pattern.compile('(?is)<title>.*?</title>').matcher(original)
+    if (!title.find()) throw new GradleException('TV index.html: title yok')
+    def rewritten = title.replaceFirst(java.util.regex.Matcher.quoteReplacement('<title>ترجمجي</title>'))
+    def html = java.util.regex.Pattern.compile('(?i)<html(?:\\s[^>]*)?>').matcher(rewritten)
+    if (!html.find()) throw new GradleException('TV index.html: html kökü yok')
+    def htmlTag = html.group()
+    def arHtmlTag = java.util.regex.Pattern.compile('(?i)\\blang\\s*=').matcher(htmlTag).find()
+        ? htmlTag.replaceFirst('(?i)\\blang\\s*=\\s*[\'\"][^\'\"]*[\'\"]', 'lang="ar"')
+        : htmlTag.substring(0, htmlTag.length() - 1) + ' lang="ar">'
+    rewritten = html.replaceFirst(java.util.regex.Matcher.quoteReplacement(arHtmlTag))
+    ['waiting', 'pairing', 'demo-badge', 'source-tip', 'no-picture', 'panel-tip', 'panel'].each { id ->
+        def node = java.util.regex.Pattern.compile('(?i)(<div\\s+id="' + java.util.regex.Pattern.quote(id) + '")([^>]*)(>)').matcher(rewritten)
+        if (!node.find()) throw new GradleException("TV index.html: #${id} yok")
+        def attributes = node.group(2)
+        if (java.util.regex.Pattern.compile('(?i)\\bdir\\s*=').matcher(attributes).find())
+            attributes = attributes.replaceFirst('(?i)\\bdir\\s*=\\s*[\'\"][^\'\"]*[\'\"]', 'dir="rtl"')
+        else attributes += ' dir="rtl"'
+        rewritten = node.replaceFirst(java.util.regex.Matcher.quoteReplacement(node.group(1) + attributes + node.group(3)))
+    }
+    if (!rewritten.contains(tvRtlStyle)) {
+        def head = rewritten.toLowerCase().lastIndexOf('</head>')
+        if (head < 0) throw new GradleException('TV index.html: </head> yok')
+        rewritten = rewritten.substring(0, head) + tvRtlStyle + '\n' + rewritten.substring(head)
+    }
+    rewritten
+}
+def rewriteLgPackage = { byte[] archive, String upstreamFileName ->
+    def fileMatch = upstreamFileName =~ /^com\.couchsubs\.tv_(\d+\.\d+\.\d+)_all\.ipk$/
+    if (!fileMatch.matches()) throw new GradleException("LG paket adı beklenmedik: ${upstreamFileName}")
+    def upstreamVersion = fileMatch.group(1)
+    def parts = upstreamVersion.tokenize('.')
+    def newVersion = "${parts[0]}.${parts[1]}.${new BigInteger(parts[2]) + 1}"
+
+    def arEntries = readArEntries(archive)
+    def arOrder = arEntries.collect { it.entry.name }
+    if (arOrder != ['debian-binary', 'control.tar.gz', 'data.tar.gz'])
+        throw new GradleException("LG ipk üye sırası beklenmedik: ${arOrder}")
+    def dataItem = arEntries.find { it.entry.name == 'data.tar.gz' }
+    def dataEntries = readTarGzEntries(dataItem.bytes)
+    def appInfoItem = dataEntries.find {
+        normalizedArchivePath(it.entry.name) == 'usr/palm/applications/com.couchsubs.tv/appinfo.json'
+    }
+    def packageInfoItem = dataEntries.find {
+        normalizedArchivePath(it.entry.name) == 'usr/palm/packages/com.couchsubs.tv/packageinfo.json'
+    }
+    def i18nItem = dataEntries.find {
+        normalizedArchivePath(it.entry.name) == 'usr/palm/applications/com.couchsubs.tv/i18n.js'
+    }
+    def indexItem = dataEntries.find {
+        normalizedArchivePath(it.entry.name) == 'usr/palm/applications/com.couchsubs.tv/index.html'
+    }
+    if (!appInfoItem || !packageInfoItem || !i18nItem || !indexItem)
+        throw new GradleException('LG paketinde appinfo.json/packageinfo.json/i18n.js/index.html yok')
+
+    def appInfoText = new String(appInfoItem.bytes, 'UTF-8')
+    def appInfo = new groovy.json.JsonSlurper().parseText(appInfoText)
+    if (appInfo.id != 'com.couchsubs.tv') throw new GradleException("LG uygulama kimliği beklenmedik: ${appInfo.id}")
+    if (appInfo.version?.toString() != upstreamVersion)
+        throw new GradleException("LG paket adı ${upstreamVersion}, appinfo sürümü ${appInfo.version}")
+    appInfoText = replaceJsonString(appInfoText, 'title', 'ترجمجي')
+    appInfoText = replaceJsonString(appInfoText, 'version', newVersion)
+    appInfoItem.bytes = appInfoText.getBytes('UTF-8')
+
+    def packageInfoText = new String(packageInfoItem.bytes, 'UTF-8')
+    def packageInfo = new groovy.json.JsonSlurper().parseText(packageInfoText)
+    if (packageInfo.id != 'com.couchsubs.tv' || packageInfo.version?.toString() != upstreamVersion)
+        throw new GradleException('LG packageinfo.json, appinfo.json ile eşleşmiyor')
+    packageInfoItem.bytes = replaceJsonString(packageInfoText, 'version', newVersion).getBytes('UTF-8')
+    i18nItem.bytes = tvI18nText.getBytes('UTF-8')
+    indexItem.bytes = rewriteTvIndex(new String(indexItem.bytes, 'UTF-8')).getBytes('UTF-8')
+    // Başlatıcı simgeleri ترجمجي logosu olur (tv-webos/icon.png 80px, largeIcon.png 130px).
+    ['icon.png', 'largeIcon.png'].each { iconName ->
+        def iconItem = dataEntries.find {
+            normalizedArchivePath(it.entry.name) == ('usr/palm/applications/com.couchsubs.tv/' + iconName)
+        }
+        if (iconItem) iconItem.bytes = file("$repoRoot/tv-webos/${iconName}").bytes
+    }
+    dataItem.bytes = writeTarGzEntries(dataEntries)
+
+    def controlItem = arEntries.find { it.entry.name == 'control.tar.gz' }
+    def controlEntries = readTarGzEntries(controlItem.bytes)
+    def control = controlEntries.find { normalizedArchivePath(it.entry.name) == 'control' }
+    if (!control) throw new GradleException('LG paketinde control yok')
+    def controlText = new String(control.bytes, 'UTF-8')
+    if (!(controlText =~ /(?m)^Package: com\.couchsubs\.tv$/).find() ||
+        !(controlText =~ /(?m)^Version: ${java.util.regex.Pattern.quote(upstreamVersion)}$/).find())
+        throw new GradleException('LG control kimliği/sürümü appinfo.json ile eşleşmiyor')
+    control.bytes = controlText.replaceFirst(/(?m)^Version: [^\r\n]+$/,
+        java.util.regex.Matcher.quoteReplacement("Version: ${newVersion}")).getBytes('UTF-8')
+    controlItem.bytes = writeTarGzEntries(controlEntries)
+
+    def rewritten = writeArEntries(arEntries)
+    def checkedAr = readArEntries(rewritten)
+    def checkedData = readTarGzEntries(checkedAr.find { it.entry.name == 'data.tar.gz' }.bytes)
+    [bytes: rewritten, upstreamVersion: upstreamVersion, version: newVersion,
+     fileName: "com.couchsubs.tv_${newVersion}_all.ipk", arOrder: arOrder,
+     dataOrder: dataEntries.collect { it.entry.name }, checkedArOrder: checkedAr.collect { it.entry.name },
+     checkedDataOrder: checkedData.collect { it.entry.name }]
+}
+
+// Runs without network or Android native tools. The normal JVM test command depends on it.
+tasks.register('testLgPackageRewrite') {
+    group = 'verification'
+    description = 'Checks the LG launcher-title/version package rewrite.'
+    doLast {
+        def tarEntry = { String name, String text, int mode = 0644 ->
+            def bytes = text.getBytes('UTF-8')
+            def entry = new org.apache.commons.compress.archivers.tar.TarArchiveEntry(name)
+            entry.mode = mode
+            entry.modTime = new Date(1_234_000L)
+            entry.size = bytes.length
+            [entry: entry, bytes: bytes]
+        }
+        def data = [
+            tarEntry('usr/palm/applications/com.couchsubs.tv/appinfo.json',
+                '{\n  "id": "com.couchsubs.tv",\n  "version": "0.9.134",\n  "title": "CouchSubs"\n}\n'),
+            tarEntry('usr/palm/applications/com.couchsubs.tv/index.html', '''<!doctype html>
+<html><head><title>CouchSubs</title></head><body>
+<div id="waiting"></div><div id="pairing"></div><div id="demo-badge"></div>
+<div id="source-tip"></div><div id="no-picture"></div><div id="panel-tip"></div><div id="panel"></div>
+</body></html>
+'''),
+            tarEntry('usr/palm/applications/com.couchsubs.tv/i18n.js', "var name = 'CouchSubs';\n"),
+            tarEntry('usr/palm/applications/com.couchsubs.tv/app.js',
+                "var APP_VERSION = '0.9.134'; var CONDENSED_FONT = 'CouchSubs Condensed'; request('/hello');\n"),
+            tarEntry('usr/palm/packages/com.couchsubs.tv/packageinfo.json',
+                '{\n  "id": "com.couchsubs.tv",\n  "version": "0.9.134",\n  "app": "com.couchsubs.tv"\n}\n'),
+        ]
+        def control = [tarEntry('control', 'Package: com.couchsubs.tv\nVersion: 0.9.134\nArchitecture: all\n')]
+        def arEntry = { String name, byte[] bytes ->
+            [entry: new org.apache.commons.compress.archivers.ar.ArArchiveEntry(name, bytes.length, 0, 0, 0100644, 1_234L), bytes: bytes]
+        }
+        def original = writeArEntries([
+            arEntry('debian-binary', '2.0\n'.getBytes('US-ASCII')),
+            arEntry('control.tar.gz', writeTarGzEntries(control)),
+            arEntry('data.tar.gz', writeTarGzEntries(data)),
+        ])
+        def result = rewriteLgPackage(original, 'com.couchsubs.tv_0.9.134_all.ipk')
+        def secondResult = rewriteLgPackage(original, 'com.couchsubs.tv_0.9.134_all.ipk')
+        if (result.version != '0.9.135' || result.fileName != 'com.couchsubs.tv_0.9.135_all.ipk')
+            throw new GradleException("LG yeni sürüm/ad yanlış: ${result}")
+        if (!java.util.Arrays.equals(result.bytes, secondResult.bytes))
+            throw new GradleException('LG paket yeniden yazımı aynı girdide aynı baytları üretmedi')
+        if (result.arOrder != result.checkedArOrder || result.dataOrder != result.checkedDataOrder)
+            throw new GradleException('LG ipk yeniden yazılırken üye sırası/yolları değişti')
+        def rewrittenAr = readArEntries(result.bytes)
+        def rewrittenData = readTarGzEntries(rewrittenAr.find { it.entry.name == 'data.tar.gz' }.bytes)
+        def appInfo = new groovy.json.JsonSlurper().parseText(new String(rewrittenData.find {
+            normalizedArchivePath(it.entry.name).endsWith('/appinfo.json')
+        }.bytes, 'UTF-8'))
+        def packageInfo = new groovy.json.JsonSlurper().parseText(new String(rewrittenData.find {
+            normalizedArchivePath(it.entry.name).endsWith('/packageinfo.json')
+        }.bytes, 'UTF-8'))
+        if (appInfo.id != 'com.couchsubs.tv' || appInfo.title != 'ترجمجي' || appInfo.version != '0.9.135')
+            throw new GradleException("LG appinfo yeniden yazımı yanlış: ${appInfo}")
+        if (packageInfo.id != 'com.couchsubs.tv' || packageInfo.version != '0.9.135')
+            throw new GradleException("LG packageinfo yeniden yazımı yanlış: ${packageInfo}")
+        def rewrittenFile = { String name -> rewrittenData.find {
+            normalizedArchivePath(it.entry.name) == "usr/palm/applications/com.couchsubs.tv/${name}"
+        }?.bytes }
+        def rewrittenI18n = new String(rewrittenFile('i18n.js'), 'UTF-8')
+        def rewrittenIndex = new String(rewrittenFile('index.html'), 'UTF-8')
+        if (rewrittenI18n != tvI18nText || rewrittenI18n.contains('CouchSubs') ||
+            i18nKeys(rewrittenI18n, 'en') != i18nKeys(rewrittenI18n, 'ar'))
+            throw new GradleException('LG i18n.js Arapça sözlük/ad dönüşümü yanlış')
+        if (!rewrittenIndex.contains('<title>ترجمجي</title>') || !rewrittenIndex.contains('<html lang="ar">') ||
+            !['waiting', 'pairing', 'demo-badge', 'source-tip', 'no-picture', 'panel-tip', 'panel'].every {
+                java.util.regex.Pattern.compile('(?s)<div\\s+id="' + java.util.regex.Pattern.quote(it) + '"[^>]*\\bdir="rtl"').matcher(rewrittenIndex).find()
+            }) throw new GradleException('LG index.html Arapça başlık/yön dönüşümü yanlış')
+        def originalApp = readTarGzEntries(readArEntries(original).find { it.entry.name == 'data.tar.gz' }.bytes).find {
+            normalizedArchivePath(it.entry.name).endsWith('/app.js')
+        }.bytes
+        if (!java.util.Arrays.equals(originalApp, rewrittenFile('app.js')))
+            throw new GradleException('LG app.js/protokol dizgileri değişti')
+        def rewrittenControl = new String(readTarGzEntries(rewrittenAr.find { it.entry.name == 'control.tar.gz' }.bytes)[0].bytes, 'UTF-8')
+        if (!rewrittenControl.contains('Version: 0.9.135')) throw new GradleException('LG control sürümü artmadı')
+        def properties = "release=v-test\ncouchsubs-lg.ipk=${result.fileName}\n"
+        if (!properties.contains('couchsubs-lg.ipk=com.couchsubs.tv_0.9.135_all.ipk'))
+            throw new GradleException('LG paket özelliği yeni dosya adıyla eşleşmiyor')
+
+        // İstenirse önceden indirilmiş gerçek sürüm paketi de ağ kullanmadan aynı denetimlerden geçirilir.
+        def fixtureProperty = findProperty('targamgi.lgPackageFixture')?.toString()
+        if (fixtureProperty) {
+            def fixture = rootProject.file(fixtureProperty)
+            def fixtureName = findProperty('targamgi.lgPackageFixtureName')?.toString()
+            if (!fixture.isFile() || !fixtureName)
+                throw new GradleException('Gerçek LG testi için var olan targamgi.lgPackageFixture ve paket adı gerekli')
+            def fixtureBytes = fixture.bytes
+            def fixtureAr = readArEntries(fixtureBytes)
+            def fixtureData = readTarGzEntries(fixtureAr.find { it.entry.name == 'data.tar.gz' }.bytes)
+            def fixtureFile = { String name -> fixtureData.find {
+                normalizedArchivePath(it.entry.name) == "usr/palm/applications/com.couchsubs.tv/${name}"
+            }?.bytes }
+            def fixtureI18n = new String(fixtureFile('i18n.js'), 'UTF-8')
+            if (i18nKeys(fixtureI18n, 'en') != enI18nKeys)
+                throw new GradleException('Gerçek LG paketinin İngilizce anahtarları Arapça kaynakla eşleşmiyor')
+            def fixtureResult = rewriteLgPackage(fixtureBytes, fixtureName)
+            def fixtureAgain = rewriteLgPackage(fixtureBytes, fixtureName)
+            if (!java.util.Arrays.equals(fixtureResult.bytes, fixtureAgain.bytes))
+                throw new GradleException('Gerçek LG paketi yeniden yazımı belirli değil')
+            def fixtureRewrittenData = readTarGzEntries(readArEntries(fixtureResult.bytes).find {
+                it.entry.name == 'data.tar.gz'
+            }.bytes)
+            def fixtureRewrittenFile = { String name -> fixtureRewrittenData.find {
+                normalizedArchivePath(it.entry.name) == "usr/palm/applications/com.couchsubs.tv/${name}"
+            }?.bytes }
+            def fixtureRewrittenI18n = new String(fixtureRewrittenFile('i18n.js'), 'UTF-8')
+            if (fixtureRewrittenI18n.contains('CouchSubs') || i18nKeys(fixtureRewrittenI18n, 'ar') != enI18nKeys)
+                throw new GradleException('Gerçek LG paketinde Arapça sözlük/eski ad denetimi başarısız')
+            if (!java.util.Arrays.equals(fixtureFile('app.js'), fixtureRewrittenFile('app.js')))
+                throw new GradleException('Gerçek LG paketinin app.js/protokol dizgileri değişti')
+            logger.lifecycle("Gerçek LG paketi denetlendi: ${fixtureName} -> ${fixtureResult.fileName}; ${enI18nKeys.size()} Arapça anahtar")
+        }
+    }
+}
+tasks.withType(Test).configureEach { dependsOn 'testLgPackageRewrite' }
+
 // Samsung TV paketi (.wgt): scripts/package-tizen.sh'nin yaptığının aynısı (ortak dosyalar tv-webos'tan, Tizen'e
 // özgüler tv-tizen'den; index.html'e Samsung'un webapis.js'i eklenir, panel simgesi panel-icon.png olur).
 tasks.register('samsungTvPackage', Zip) {
@@ -243,8 +553,15 @@ tasks.register('tvReleasePackages') {
                 def bytes = fetch(asset.browser_download_url, false)
                 def digest = java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
                 if (!lines.any { it.trim() == "${digest}  ${asset.name}".toString() }) throw new GradleException("${asset.name}: SHA-256 tutmuyor")
+                def packageName = asset.name
+                if (item.file == 'couchsubs-lg.ipk') {
+                    def rewritten = rewriteLgPackage(bytes, asset.name)
+                    bytes = rewritten.bytes
+                    packageName = rewritten.fileName
+                    logger.lifecycle("LG paket adı: ${asset.name} -> ${packageName}; başlık: ترجمجي")
+                }
                 verified[item.file] = bytes
-                properties << "${item.file}=${asset.name}".toString()
+                properties << "${item.file}=${packageName}".toString()
             }
             outDir.mkdirs()
             verified.each { name, bytes -> new File(outDir, name).bytes = bytes }

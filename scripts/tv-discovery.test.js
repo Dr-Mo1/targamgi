@@ -525,14 +525,14 @@ test('yeri bilinmeyen ya da bozuk ek alan olayı bir şey göstermez', () => {
 
 // #360: Samsung girişteki cihazın adını vermez; birden çok HDMI bağlıyken TV'nin o anki girişi seçiliyordu ve bilgisayar
 // da TV'ye bağlıyken uygulama Xbox yerine bilgisayarın ekranını gösteriyordu.
-const tr = { title: 'Konsol hangi HDMI girişinde?' };
+const ar = { title: 'بأي مدخل HDMI يتصل جهاز الألعاب؟' };
 
 test('birden çok HDMI bağlıyken tahmin edilen giriş kullanıcıya sorulur, görüntü gelince kutu kapanmaz', () => {
   const tv = startTv({ alive: new Set(), hasLocalAddress: false, consolePort: [2, 'HDMI 2', 2] });
   tv.clock.advance(1000);
   assert.strictEqual(tv.element('no-picture').className, '');
-  assert.strictEqual(tv.element('no-picture-title').textContent, tr.title);
-  assert.match(tv.element('no-picture-text').textContent, /HDMI 2 açıldı/);
+  assert.strictEqual(tv.element('no-picture-title').textContent, ar.title);
+  assert.match(tv.element('no-picture-text').textContent, /المدخل المفتوح حاليًا هو HDMI 2/);
   // "Hâlâ siyah mı" açıklaması bu kutuda gösterilmez.
   assert.strictEqual(tv.element('no-picture-help').style.display, 'none');
   // Açık olandan sonraki giriş (HDMI 3) seçili gelir; Tamam ile seçilir ve kaydedilir.
@@ -546,7 +546,7 @@ test('birden çok HDMI bağlı ve konsol bulunamadıysa da giriş sorulur', () =
   const tv = startTv({ alive: new Set(), hasLocalAddress: false, consolePort: [null, null, 3] });
   tv.clock.advance(1000);
   assert.strictEqual(tv.element('no-picture').className, '');
-  assert.strictEqual(tv.element('no-picture-title').textContent, tr.title);
+  assert.strictEqual(tv.element('no-picture-title').textContent, ar.title);
 });
 
 test('tek HDMI bağlıyken ya da platform sayı bildirmezken giriş sorulmaz', () => {
@@ -843,7 +843,7 @@ test('süresi dolan ya da düşen eşleştirme isteği kendiliğinden yeniden g�
   const auth = { key: secureKey, id: secureId, expired: true };
   const tv = startTv({ saved: secureAddress, alive: new Set([secureAddress]), auth });
   tv.clock.advance(1000);
-  assert.doesNotMatch(tv.element('pairing').textContent, /Tamam/);
+  assert.doesNotMatch(tv.element('pairing').textContent, /موافق/);
   tv.clock.advance(4000);
   assert(tv.requests.filter(r => r.method === 'POST').length >= 2);
   auth.expired = false; auth.approved = true;
@@ -855,7 +855,7 @@ test('reddedilen eşleştirme kendiliğinden yeniden başlamaz, Tamam ile yenide
   const auth = { key: secureKey, id: secureId, rejected: true };
   const tv = startTv({ saved: secureAddress, alive: new Set([secureAddress]), auth });
   tv.clock.advance(5000);
-  assert.match(tv.element('pairing').textContent, /Tamam/);
+  assert.match(tv.element('pairing').textContent, /موافق/);
   tv.clock.advance(60000);
   assert.strictEqual(tv.requests.filter(r => r.method === 'POST').length, 1);
   auth.rejected = false; auth.approved = true;
@@ -875,12 +875,12 @@ test('eşleştirmeye kapalı sunucu (409): yönlendirme gösterilir, kendiliğin
   const auth = { key: secureKey, id: secureId, reject: true };
   const tv = startTv({ saved: secureAddress, alive: new Set([secureAddress]), auth });
   tv.clock.advance(1000);
-  assert.match(tv.element('pairing').textContent, /Çeviriyi başlat/);
-  assert.doesNotMatch(tv.element('pairing').textContent, /Tamam/);
+  assert.match(tv.element('pairing').textContent, /بدء الترجمة/);
+  assert.doesNotMatch(tv.element('pairing').textContent, /موافق/);
   assert.strictEqual(tv.lastOpened(), undefined);
   tv.clock.advance(6000);
   assert(tv.requests.filter(r => r.method === 'POST').length >= 2);
-  assert.match(tv.element('pairing').textContent, /Çeviriyi başlat/);
+  assert.match(tv.element('pairing').textContent, /بدء الترجمة/);
   auth.reject = false;
   tv.clock.advance(6000);
   assert.match(tv.element('pairing').textContent, /123456/);
@@ -1016,17 +1016,17 @@ test('LG: otomatik seçilen girişte görüntü gelmezse sıradaki aday denenir;
   const tv = startTv({ alive: new Set(), hasLocalAddress: false, consolePort: [3, 'PS5', undefined, [3, 2]],
     noPicture: [3], noPictureHelp: true, labels: { 2: 'Soundbar', 3: 'PS5' } });
   tv.clock.advance(1000);
-  assert.match(tv.element('st-hdmi').textContent, /^3 — PS5 \(otomatik\)$/);
+  assert.match(tv.element('st-hdmi').textContent, /^3 — PS5 \(تلقائي\)$/);
   // HDMI 3'te 10 sn görüntü yok: HDMI 2 denenir, kutu açılmaz, saklanmaz.
   tv.clock.advance(10000);
   assert.strictEqual(tv.shownPorts().at(-1), 2);
-  assert.match(tv.element('st-hdmi').textContent, /^2 — Soundbar \(önceki girişte görüntü yok, bu deneniyor\)$/);
+  assert.match(tv.element('st-hdmi').textContent, /^2 — Soundbar \(لا توجد صورة في المدخل السابق؛ تجري تجربة هذا المدخل\)$/);
   assert.notStrictEqual(tv.element('no-picture').className, '');
   assert.strictEqual(tv.savedHdmi(), undefined);
   // Sayı tuşuyla elle seçim: saklanır, panelde "elle seçildi".
   tv.key(51);
   assert.strictEqual(tv.savedHdmi(), '3');
-  assert.match(tv.element('st-hdmi').textContent, /^3 — PS5 \(elle seçildi, hatırlanır\)$/);
+  assert.match(tv.element('st-hdmi').textContent, /^3 — PS5 \(تم اختياره يدويًا وسيُحفظ\)$/);
   // Elle seçilen girişte görüntü gelmezse başka giriş denenmez, giriş kutusu açılır.
   tv.clock.advance(11000);
   assert.strictEqual(tv.shownPorts().at(-1), 3);
