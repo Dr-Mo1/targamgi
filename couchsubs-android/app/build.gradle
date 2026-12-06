@@ -65,6 +65,8 @@ android {
         versionCode((findProperty('couchsubs.versionCode') ?: '37').toString().toInteger())
         versionName((findProperty('couchsubs.versionName') ?: '0.1.0-beta.37').toString())
         ndk { abiFilters(*abis) }
+        // Licence screen: AGPL-3.0 §5a wants the date of our modification; the build date keeps it current.
+        buildConfigField 'String', 'BUILD_DATE', "\"${java.time.LocalDate.now()}\""
         buildConfigField 'String', 'PACKS_URL', "\"${secret('packs.url', '')}\""
         // Targamgi (Arabic-first): blank by default, so the app never contacts upstream's Turkish pack servers.
         // Yedek adres: workers.dev'e ulaşamayan ağlar için (DNS/reklam engelleyici/operatör, #583). Aynı Worker.

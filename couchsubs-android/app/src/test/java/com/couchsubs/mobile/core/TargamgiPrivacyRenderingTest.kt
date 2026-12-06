@@ -29,7 +29,7 @@ class TargamgiPrivacyRenderingTest {
         assertTrue(page.contains("\u2068") || page.contains("\\u2068"))
         for (locale in listOf("values", "values-en")) {
             val strings = File(app, "src/main/res/$locale/strings.xml").readText()
-            assertTrue(strings.contains(if (locale == "values") "نسخة معدّلة بتاريخ 2026-11-23" else "modified version (2026-11-23)"))
+            assertTrue(strings.contains(if (locale == "values") "نسخة معدّلة بتاريخ %1\$s" else "modified version (%1\$s)"))  // AGPL §5a date = BuildConfig.BUILD_DATE
             assertTrue(strings.contains(if (locale == "values") "سنان يورولماز" else "Sinan Yorulmaz"))
         }
     }

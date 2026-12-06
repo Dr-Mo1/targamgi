@@ -896,7 +896,8 @@
     <string name="licenses_intro">SubTV من تطوير DrMo، ويستخدم البرامج مفتوحة المصدر التالية:</string>
     <string name="license_couchsubs">كاوتش سبس — © 2026 سنان يورولماز — رخصة جنو أفيرو العامة، الإصدار 3</string>
     <string name="license_chiaki">شياكي إن جي — © مساهمو شياكي وشياكي إن جي — رخصة جنو أفيرو العامة، الإصدار 3</string>
-    <string name="licenses_notice">هذه نسخة معدّلة بتاريخ 2026-11-23، وتُقدَّم دون أي ضمان، ويحق لك إعادة توزيعها وفق شروط الرخصة. الشيفرة المصدرية ونص الرخصة: github.com/Dr-Mo1/targamgi</string>
+    <string name="licenses_own">التعديلات والإضافات — © 2026 DrMo</string>
+    <string name="licenses_notice">هذه نسخة معدّلة بتاريخ %1$s، وتُقدَّم دون أي ضمان، ويحق لك إعادة توزيعها وفق شروط الرخصة. الشيفرة المصدرية ونص الرخصة: github.com/Dr-Mo1/targamgi</string>
     <string name="launcher_label" translatable="false">SubTV</string>
     <string name="game_title_1">جي تي إيه 6</string>
     <string name="game_title_2">جي تي إيه 5</string>

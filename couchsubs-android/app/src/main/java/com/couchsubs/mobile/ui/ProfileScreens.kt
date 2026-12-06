@@ -656,7 +656,8 @@ private fun OpenSourceScreen(onBack: () -> Unit) {
         BodyText(stringResource(R.string.licenses_intro))
         BodyText(stringResource(R.string.license_couchsubs))
         BodyText(stringResource(R.string.license_chiaki))
-        BodyText(stringResource(R.string.licenses_notice))
+        BodyText(stringResource(R.string.licenses_own))
+        BodyText(stringResource(R.string.licenses_notice, com.couchsubs.mobile.BuildConfig.BUILD_DATE))
         // 1.0.43: the owner tapped the small caption on a Xiaomi and saw nothing. The target was one caption line,
         // nothing showed that taps counted, and the toast is not reliable on every phone. Now the whole padded row
         // is the target, and the progress and the channel state are written on the page.

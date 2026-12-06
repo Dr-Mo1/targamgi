@@ -887,7 +887,8 @@
     <string name="licenses_intro">SubTV is developed by DrMo and uses the following open-source software:</string>
     <string name="license_couchsubs">CouchSubs — © 2026 Sinan Yorulmaz — GNU AGPL v3</string>
     <string name="license_chiaki">chiaki-ng — © chiaki and chiaki-ng contributors — GNU AGPL v3</string>
-    <string name="licenses_notice">This is a modified version (2026-11-23), provided without any warranty; you may redistribute it under the license terms. Source code and license text: github.com/Dr-Mo1/targamgi</string>
+    <string name="licenses_own">Modifications and additions — © 2026 DrMo</string>
+    <string name="licenses_notice">This is a modified version (%1$s), provided without any warranty; you may redistribute it under the license terms. Source code and license text: github.com/Dr-Mo1/targamgi</string>
     <string name="game_title_1">Grand Theft Auto VI</string>
     <string name="game_title_2">Grand Theft Auto V</string>
     <string name="game_title_3">Red Dead Redemption 2</string>
