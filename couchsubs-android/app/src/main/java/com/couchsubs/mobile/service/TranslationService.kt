@@ -343,6 +343,7 @@ class TranslationService : Service() {
             server.setApart = settings.setTextApart
             server.shapePlacementBox = settings.accuratePlacement
             server.onClientsChanged = { count ->
+                if (count > 0) settings.markTvAppConnected()
                 LiveState.update { it.copy(connectedTvs = count) }
                 if (count > 0) pendingTest?.let { text ->
                     pendingTest = null
@@ -802,6 +803,7 @@ class TranslationService : Service() {
         // Konuşan renkleri oturum boyunca sabittir; yeni oturum yeni defterle başlar.
         com.couchsubs.mobile.core.SpeakerColors.session.reset()
         subtitleServer.onClientsChanged = { count ->
+            if (count > 0) settings.markTvAppConnected()
             val before = LiveState.status.value.connectedTvs
             LiveState.update { it.copy(connectedTvs = count, tvOpenProblem = if (count > 0) null else it.tvOpenProblem) }
             if (before == 0 && count > 0) Telemetry.event(Telemetry.TV_CONNECTED, "count" to count)

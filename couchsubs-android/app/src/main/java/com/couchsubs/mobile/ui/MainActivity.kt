@@ -125,8 +125,7 @@ class MainActivity : ComponentActivity() {
                 val tvConnected = status.connectedTvs > 0
                 LaunchedEffect(tvConnected) {
                     if (tvConnected) {
-                        getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
-                            .edit().putBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, true).apply()
+                        settings.markTvAppConnected()
                     }
                     TvAppUpdate.check(applicationContext)
                 }

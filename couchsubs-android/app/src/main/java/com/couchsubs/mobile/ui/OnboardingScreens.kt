@@ -318,8 +318,7 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand) -> Unit)?
             settings.installedTv = null
         }
         if (changedTv) {
-            context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
-                .edit().putBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false).apply()
+            settings.unaddressedTvConnected = false
         }
         settings.tvInstallBrand = tv.brand
         chosenName = tv.name

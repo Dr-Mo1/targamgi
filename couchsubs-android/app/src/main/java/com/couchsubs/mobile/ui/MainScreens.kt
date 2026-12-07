@@ -156,9 +156,11 @@ fun MainScreen(
                         }
                     }
                     SubtitlePlaceTile(settings = settings, connectedTvs = status.connectedTvs, onSetupTv = onTarget)
-                    val everConnected = remember(status.connectedTvs, settings.installedTv, settings.tvName, onHome) {
-                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                            .getBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false)
+                    val knownTvHosts = remember(status.connectedTvs, settings.installedTv, settings.tvName, onHome) {
+                        settings.knownTvHosts
+                    }
+                    val unaddressedTvConnected = remember(status.connectedTvs, settings.installedTv, settings.tvName, onHome) {
+                        settings.unaddressedTvConnected
                     }
                     val idleTvAlert = com.couchsubs.mobile.tv.TvMissingPolicy.decide(
                         showsOnTv = place.showsOnTv,
@@ -170,7 +172,8 @@ fun MainScreen(
                         tvName = settings.tvName,
                         savedBrand = settings.tvInstallBrand,
                         samsungAppSeenHost = settings.samsungAppSeenHost,
-                        tvAppEverConnected = everConnected,
+                        knownTvHosts = knownTvHosts,
+                        unaddressedTvConnected = unaddressedTvConnected,
                     )
                     if (idleTvAlert !is com.couchsubs.mobile.tv.TvMissingAlert.None) {
                         val host = settings.installedTv?.host
@@ -287,9 +290,11 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
         if (!status.demo) BackgroundLimitNote()
         // TV uygulaması bağlı değil: kısa bir beklemeden sonra kurulum/açma kartı gösterilir (TvMissingPolicy).
         val runningSettings = Services.settings
-        val everConnected = remember(status.connectedTvs, runningSettings.installedTv, runningSettings.tvName) {
-            context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false)
+        val knownTvHosts = remember(status.connectedTvs, runningSettings.installedTv, runningSettings.tvName) {
+            runningSettings.knownTvHosts
+        }
+        val unaddressedTvConnected = remember(status.connectedTvs, runningSettings.installedTv, runningSettings.tvName) {
+            runningSettings.unaddressedTvConnected
         }
         val runningTvAlert = com.couchsubs.mobile.tv.TvMissingPolicy.decide(
             showsOnTv = runningSettings.target.showsOnTv,
@@ -301,7 +306,8 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
             tvName = runningSettings.tvName,
             savedBrand = runningSettings.tvInstallBrand,
             samsungAppSeenHost = runningSettings.samsungAppSeenHost,
-            tvAppEverConnected = everConnected,
+            knownTvHosts = knownTvHosts,
+            unaddressedTvConnected = unaddressedTvConnected,
         )
         if (runningTvAlert !is com.couchsubs.mobile.tv.TvMissingAlert.None) {
             val host = runningSettings.installedTv?.host

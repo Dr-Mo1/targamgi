@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.couchsubs.mobile.tv
 
+import java.util.Locale
+
 /**
  * What TV-missing alert (if any) the home or running screen should show while subtitles are set to show on the TV
  * and no TV app is connected.
@@ -30,19 +32,64 @@ object TvMissingPolicy {
     /** Short wait after translation starts before alerting that no TV app connected (gives auto-launch time to connect). */
     const val RUNNING_WAIT_MS = 8_000L
 
-    /** SharedPreferences key (in "settings") remembering that a TV app has connected to this phone at least once. */
+    /** Legacy SharedPreferences key (in "settings"), used as the fallback when a TV has no saved host (manual Android TV). */
     const val PREF_EVER_CONNECTED = "tvApp.everConnected"
 
-    /** Whether we have evidence that the TV app was already installed on the user's TV. */
+    /** SharedPreferences StringSet key (in "settings") remembering normalized hosts of TVs whose app was installed or connected. */
+    const val PREF_KNOWN_HOSTS = "tvApp.knownHosts"
+
+    /** SharedPreferences boolean key (in "settings") marking that the one-time upgrade seed from saved [InstalledTv] has run. */
+    const val PREF_KNOWN_HOSTS_SEEDED = "tvApp.knownHostsSeeded"
+
+    /** Normalizes a TV host string for stable per-host comparison and storage. */
+    fun normalizeHost(host: String?): String? =
+        host?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+
+    /**
+     * One-time upgrade seed: customers updating from <= 1.0.65 who already had a TV configured in [installedTv]
+     * (e.g. an LG TV where [InstalledTv.version] is blank) start with that host marked known so the idle home screen
+     * does not ask them to reinstall or re-enter the TV developer code.
+     *
+     * Fresh installs run this once on startup while [installedTv] is null, so later picking a TV in TargetScreen
+     * without installing the TV app is NOT seeded and still triggers [TvMissingAlert.InstallOrSetup].
+     */
+    fun seedKnownHostsForUpgrade(
+        alreadySeeded: Boolean,
+        installedTv: InstalledTv?,
+        samsungAppSeenHost: String?,
+        existingKnownHosts: Set<String> = emptySet(),
+    ): Set<String> {
+        val normalized = existingKnownHosts.mapNotNull(::normalizeHost).toMutableSet()
+        if (alreadySeeded) return normalized
+        normalizeHost(installedTv?.host)?.let(normalized::add)
+        normalizeHost(samsungAppSeenHost)?.let(normalized::add)
+        return normalized
+    }
+
+    /** Returns [existingKnownHosts] with [host] added (normalized) when non-blank. */
+    fun recordKnownHost(existingKnownHosts: Set<String>, host: String?): Set<String> {
+        val normalized = existingKnownHosts.mapNotNull(::normalizeHost).toMutableSet()
+        normalizeHost(host)?.let(normalized::add)
+        return normalized
+    }
+
+    /** Whether we have evidence that the TV app was already installed on the user's currently configured TV. */
     fun isAppKnownInstalled(
         installedTv: InstalledTv?,
         samsungAppSeenHost: String?,
-        tvAppEverConnected: Boolean,
-    ): Boolean =
-        tvAppEverConnected ||
-            !installedTv?.version.isNullOrBlank() ||
-            (installedTv != null && installedTv.brand == TvBrand.SAMSUNG &&
-                !samsungAppSeenHost.isNullOrBlank() && samsungAppSeenHost == installedTv.host)
+        knownTvHosts: Set<String> = emptySet(),
+        unaddressedTvConnected: Boolean = false,
+    ): Boolean {
+        if (installedTv == null) return unaddressedTvConnected
+        val hostKey = normalizeHost(installedTv.host)
+        if (hostKey != null && knownTvHosts.any { normalizeHost(it) == hostKey }) return true
+        if (!installedTv.version.isNullOrBlank()) return true
+        if (installedTv.brand == TvBrand.SAMSUNG &&
+            !samsungAppSeenHost.isNullOrBlank() &&
+            normalizeHost(samsungAppSeenHost) == hostKey
+        ) return true
+        return false
+    }
 
     fun decide(
         showsOnTv: Boolean,
@@ -54,10 +101,11 @@ object TvMissingPolicy {
         tvName: String?,
         savedBrand: TvBrand?,
         samsungAppSeenHost: String?,
-        tvAppEverConnected: Boolean,
+        knownTvHosts: Set<String> = emptySet(),
+        unaddressedTvConnected: Boolean = false,
     ): TvMissingAlert {
         if (!showsOnTv || demo || connectedTvs > 0) return TvMissingAlert.None
-        val appKnown = isAppKnownInstalled(installedTv, samsungAppSeenHost, tvAppEverConnected)
+        val appKnown = isAppKnownInstalled(installedTv, samsungAppSeenHost, knownTvHosts, unaddressedTvConnected)
         val brand = installedTv?.brand ?: savedBrand
         if (!running) {
             // When no TV is configured at all, SubtitlePlaceTile already shows the setup-needed alert and button;

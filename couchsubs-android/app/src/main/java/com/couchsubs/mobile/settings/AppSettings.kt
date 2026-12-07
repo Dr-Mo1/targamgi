@@ -172,6 +172,10 @@ class AppSettings(context: Context) : AreaStore {
     private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val secrets = SecretStore(context)
 
+    init {
+        seedKnownTvHostsIfNeeded()
+    }
+
     var uiLanguage: String
         get() = if (prefs.getString(com.couchsubs.mobile.AppLanguage.KEY, "ar") == "en") "en" else "ar"
         set(value) {
@@ -860,6 +864,53 @@ class AppSettings(context: Context) : AreaStore {
             else putString("tvApp.brand", value.brand.name).putString("tvApp.host", value.host).putInt("tvApp.port", value.port)
                 .putString("tvApp.version", value.version)
         }.apply()
+
+    /** Normalized hosts of TVs whose TV app finished installing or has connected at least once. */
+    var knownTvHosts: Set<String>
+        get() = prefs.getStringSet(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_KNOWN_HOSTS, emptySet())
+            ?.mapNotNull(com.couchsubs.mobile.tv.TvMissingPolicy::normalizeHost)
+            ?.toSet()
+            .orEmpty()
+        set(value) {
+            val normalized = value.mapNotNull(com.couchsubs.mobile.tv.TvMissingPolicy::normalizeHost)
+                .toCollection(LinkedHashSet())
+            prefs.edit().putStringSet(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_KNOWN_HOSTS, normalized).apply()
+        }
+
+    /** Fallback flag for TVs configured without a saved host (e.g. manual Android TV) that connected once. */
+    var unaddressedTvConnected: Boolean
+        get() = prefs.getBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, false)
+        set(value) = prefs.edit().putBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED, value).apply()
+
+    /** Persists that [host] has a known installed/working TV app without forgetting other TVs. */
+    fun markTvAppKnown(host: String?) {
+        val current = knownTvHosts
+        val updated = com.couchsubs.mobile.tv.TvMissingPolicy.recordKnownHost(current, host)
+        if (updated != current) knownTvHosts = updated
+    }
+
+    /** Persists that a TV app connected right now (per-host when [installedTv] has a host; fallback flag otherwise). */
+    fun markTvAppConnected() {
+        val host = installedTv?.host
+        if (!host.isNullOrBlank()) markTvAppKnown(host)
+        else if (!unaddressedTvConnected) unaddressedTvConnected = true
+    }
+
+    private fun seedKnownTvHostsIfNeeded() {
+        if (prefs.getBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_KNOWN_HOSTS_SEEDED, false)) return
+        val seeded = com.couchsubs.mobile.tv.TvMissingPolicy.seedKnownHostsForUpgrade(
+            alreadySeeded = false,
+            installedTv = installedTv,
+            samsungAppSeenHost = samsungAppSeenHost,
+            existingKnownHosts = knownTvHosts,
+        )
+        prefs.edit().apply {
+            putBoolean(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_KNOWN_HOSTS_SEEDED, true)
+            if (seeded.isNotEmpty()) {
+                putStringSet(com.couchsubs.mobile.tv.TvMissingPolicy.PREF_KNOWN_HOSTS, LinkedHashSet(seeded))
+            }
+        }.apply()
+    }
 
     /** LG geliştirici modu için son başarılı uzatma zamanı (ms), TV adresine göre saklanır. */
     fun lgSessionRenewedAt(host: String): Long? {
