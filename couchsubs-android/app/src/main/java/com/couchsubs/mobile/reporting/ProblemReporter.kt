@@ -33,6 +33,27 @@ object ProblemReporter {
     private var lineSequenceReady = false
     val configured: Boolean get() = BuildConfig.REPORTS_URL.isNotBlank() && BuildConfig.REPORTS_KEY.isNotBlank()
     private val ready: Boolean get() = ::prefs.isInitialized && ::info.isInitialized
+    fun installId(): String? = if (ready) info.installId else null
+
+    /** Deletes locally queued reports/review lines and rotates installId after explicit account deletion. */
+    fun clearLocalPending() {
+        if (!ready) return
+        synchronized(errorLock) {
+            runCatching { reports.files().forEach { it.delete() } }
+            val freshId = UUID.randomUUID().toString()
+            prefs.edit()
+                .remove("deliveredReportFiles")
+                .remove("reviewCursor")
+                .remove("reviewNextId")
+                .putString("reportInstallId", freshId)
+                .commit()
+            info = info.copy(installId = freshId)
+        }
+        synchronized(diskLock) {
+            lineSequenceReady = false
+            runCatching { linesDir.listFiles()?.forEach { it.delete() } }
+        }
+    }
     var automatic: Boolean
         get() = ready && prefs.getBoolean("automaticReports", true)
         set(value) {

@@ -386,4 +386,73 @@ class SubTvAccountTest {
         assertEquals(h1, calls[1].headers["x-hardware-id"])
         assertEquals(h1, JSONObject(calls[1].body!!).getString("hardware_id"))
     }
+
+    @Test
+    fun deleteAccountSendsInstallIdClearsSessionAndHandles401RetryAndErrors() {
+        val calls = mutableListOf<Call>()
+        var deleteCalls = 0
+        val http = Http { method, url, headers, body, _ ->
+            calls += Call(method, url, headers, body)
+            when {
+                url.endsWith("/functions/v1/delete-account") ->
+                    if (++deleteCalls == 1) 401 to """{"error":"unauthorized"}"""
+                    else 200 to """{"ok":true,"deleted":true}"""
+                else -> 200 to tokens("A2", "R2")
+            }
+        }
+        val store = MemoryStore(Session("A1", "R1", now + 3_600_000, "3f2a9c1e-1111-2222-3333-444455556666"))
+        val client = SubTvAccountClient(http, store, "dev-del-1", clock = { now })
+
+        val ok = client.deleteAccount("11111111-2222-3333-4444-555555556666")
+        assertEquals(DeleteReply.Success, ok)
+        assertNull(store.session)
+        assertEquals(3, calls.size)
+        assertEquals("Bearer A2", calls[2].headers["Authorization"])
+        assertEquals("11111111-2222-3333-4444-555555556666", JSONObject(calls[2].body.orEmpty()).getString("install_id"))
+
+        // Server error preserves session and returns server error code.
+        val failStore = MemoryStore(Session("A3", "R3", now + 3_600_000, "u"))
+        val failClient = SubTvAccountClient(
+            Http { _, _, _, _, _ -> 500 to """{"ok":false,"error":"delete_failed"}""" },
+            failStore,
+            "dev-del-2",
+            clock = { now },
+        )
+        assertEquals(DeleteReply.Failure("delete_failed"), failClient.deleteAccount())
+        assertNotNull(failStore.session)
+
+        // Captive portal 200 HTML does not falsely report Success.
+        val htmlClient = SubTvAccountClient(
+            Http { _, _, _, _, _ -> 200 to "<html>login</html>" },
+            failStore,
+            "dev-del-3",
+            clock = { now },
+        )
+        assertEquals(DeleteReply.Failure("http_200"), htmlClient.deleteAccount())
+        assertNotNull(failStore.session)
+
+        // Offline returns network failure and keeps session intact.
+        val offlineClient = SubTvAccountClient(
+            Http { _, _, _, _, _ -> throw IOException("offline") },
+            failStore,
+            "dev-del-4",
+            clock = { now },
+        )
+        assertEquals(DeleteReply.Failure("network"), offlineClient.deleteAccount())
+        assertNotNull(failStore.session)
+
+        // ActivityQueue.clear wipes in-memory items and deletes the on-disk mirror.
+        val tempFile = java.io.File.createTempFile("activity-clear-test", ".json")
+        try {
+            val queue = ActivityQueue(tempFile)
+            assertTrue(queue.enqueue(ActivityEvent("app_open", "2026-12-07T00:00:00Z")))
+            assertEquals(1, queue.size)
+            assertTrue(tempFile.exists())
+            queue.clear()
+            assertEquals(0, queue.size)
+            assertFalse(tempFile.exists())
+        } finally {
+            tempFile.delete()
+        }
+    }
 }

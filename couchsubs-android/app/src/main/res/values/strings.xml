@@ -1053,6 +1053,14 @@
     <string name="update_required_title">يجب تحديث التطبيق</string>
     <string name="update_required_body">هذا الإصدار قديم ولن يستمر في العمل. يُرجى تحديثه أولًا.</string>
     <string name="update_open_play">التحديث من متجر جوجل بلاي</string>
+    <string name="account_delete_button">حذف الحساب</string>
+    <string name="account_delete_working">جارٍ حذف الحساب…</string>
+    <string name="account_delete_confirm_title">حذف الحساب نهائيًا؟</string>
+    <string name="account_delete_confirm_body">سيُحذف حسابك على SubTV نهائيًا مع سجل الاستخدام وسطور تحسين الترجمة وبلاغات الدعم المرتبطة به، ولا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="account_delete_play_note">ملاحظة: حذف الحساب داخل التطبيق لا يُلغي الاشتراك المتجدد تلقائيًا؛ يُرجى إلغاؤه من متجر جوجل ← الدفعات والاشتراكات ← الاشتراكات.</string>
+    <string name="account_delete_confirm_action">تأكيد الحذف</string>
+    <string name="account_delete_success">تم حذف حسابك وبياناتك بنجاح.</string>
+    <string name="account_delete_failed">تعذّر حذف الحساب حاليًا. حاول مرة أخرى بعد قليل.</string>
     <!-- 1.0.48 SubTV: account, free trial and subscription (end) -->
     <!-- 1.0.48 part B: secure-data, privacy notice and home update button (begin) -->
     <string name="phase_preparing_dictionary">جارٍ تجهيز القاموس…</string>

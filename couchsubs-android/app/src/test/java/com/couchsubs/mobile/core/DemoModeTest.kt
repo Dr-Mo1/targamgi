@@ -16,7 +16,12 @@ class DemoModeTest {
         assertTrue(DemoScript.lines.size in 10..15)
         for (line in DemoScript.lines + DemoScript.objective) {
             assertTrue(line.turkish.isNotBlank())
-            for (brand in listOf("PS5", "PlayStation", "Sony")) assertFalse(line.english.contains(brand))
+            assertTrue(line.arabic.isNotBlank())
+            assertFalse("Arabic demo line must not contain Latin letters: ${line.arabic}", Regex("[A-Za-z]").containsMatchIn(line.arabic))
+            for (brand in listOf("PS5", "PlayStation", "Sony", "Xbox")) {
+                assertFalse(line.english.contains(brand))
+                assertFalse(line.arabic.contains(brand))
+            }
         }
     }
 
@@ -34,7 +39,11 @@ class DemoModeTest {
         val first = DemoScript.lines[0]
         assertEquals(first.turkish, DemoScript.translation(first.english))
         assertEquals(first.turkish, DemoScript.translation("We shou1d reach the lighthouse before dark"))
+        assertEquals(first.arabic, DemoScript.translation(first.english, "ar"))
+        assertEquals(first.arabic, DemoScript.translation("We shou1d reach the lighthouse before dark", "ar"))
+        assertEquals(DemoScript.objective.arabic, DemoScript.translation(DemoScript.objective.english, "ar"))
         assertNull(DemoScript.translation("Completely different text"))
+        assertNull(DemoScript.translation("Completely different text", "ar"))
     }
 
     @Test
@@ -43,6 +52,10 @@ class DemoModeTest {
         assertEquals("motor: ${line.english}", DemoTranslator(TextTranslator { "motor: $it" }).translate(line.english))
         assertEquals(line.turkish, DemoTranslator(missingModel).translate(line.english))
         assertEquals(listOf(DemoScript.objective.turkish), DemoTranslator(missingModel).translateAll(listOf(DemoScript.objective.english)))
+        val arabicDemo = DemoTranslator(null, language = "ar")
+        assertEquals("ar", arabicDemo.translationLanguage)
+        assertEquals(line.arabic, arabicDemo.translate(line.english))
+        assertEquals(listOf(DemoScript.objective.arabic), arabicDemo.translateAll(listOf(DemoScript.objective.english)))
     }
 
     @Test
@@ -65,6 +78,29 @@ class DemoModeTest {
         try {
             executor.submit {}.get(5, TimeUnit.SECONDS)
             assertTrue(sent.toString(), sent.any { it.contains(line.turkish) })
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test
+    fun pipelineTranslatesAndSendsAnArabicDemoLine() {
+        val line = DemoScript.lines[1]
+        val sent = Collections.synchronizedList(mutableListOf<String>())
+        val sender = object : SubtitleSender {
+            override fun sendSubtitle(text: String, durationMs: Int, box: TextBox?, replaces: Boolean) { sent.add(text) }
+            override fun clear() {}
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        var time = 0L
+        val pipeline = SubtitlePipeline(DemoTranslator(null, language = "ar"), sender, { time }, executor).apply {
+            holdReadings = true; packWait = 0; cleanWait = 0
+        }
+        repeat(8) {
+            pipeline.process(Reading.fromText(line.english), CropRegion().box)
+            time += 200
+        }
+        try {
+            executor.submit {}.get(5, TimeUnit.SECONDS)
+            assertTrue(sent.toString(), sent.any { it.contains(line.arabic) })
         } finally { executor.shutdownNow() }
     }
 }

@@ -51,11 +51,13 @@ import com.couchsubs.mobile.account.AccountScreen
 import com.couchsubs.mobile.account.AccountStatus
 import com.couchsubs.mobile.account.ActivityLog
 import com.couchsubs.mobile.account.AppIntegrity
+import com.couchsubs.mobile.account.DeleteReply
 import com.couchsubs.mobile.account.RedeemProblem
 import com.couchsubs.mobile.account.RedeemReply
 import com.couchsubs.mobile.account.SecureData
 import com.couchsubs.mobile.account.SubTvAccount
 import com.couchsubs.mobile.account.SupportContact
+import com.couchsubs.mobile.service.LiveState
 import com.couchsubs.mobile.update.UpdateController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -267,6 +269,69 @@ fun AccountSettingsTile() {
         }
         ContactRows()
         RedeemCodeBox()
+        HorizontalDivider(color = Tokens.Color.border)
+        DeleteAccountSection()
+    }
+}
+
+/** Shared in-app account deletion control with explicit confirmation dialog (required by Google Play and available on both flavors). */
+@Composable
+private fun DeleteAccountSection() {
+    val context = LocalContext.current
+    val deleting by SubTvAccount.deleting.collectAsState()
+    var confirmOpen by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+        problem?.let { Text(it, style = Tokens.Type.body, color = Tokens.Color.danger) }
+        DestructiveButton(stringResource(if (deleting) R.string.account_delete_working else R.string.account_delete_button)) {
+            if (!deleting) {
+                problem = null
+                confirmOpen = true
+            }
+        }
+    }
+    if (confirmOpen) {
+        val body = buildString {
+            append(stringResource(R.string.account_delete_confirm_body))
+            if (BuildConfig.IS_PLAY_BUILD) {
+                append("\n\n")
+                append(stringResource(R.string.account_delete_play_note))
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!deleting) confirmOpen = false },
+            containerColor = Tokens.Color.surface2,
+            title = { Text(stringResource(R.string.account_delete_confirm_title), style = Tokens.Type.headline, color = Tokens.Color.text) },
+            text = { Text(body, style = Tokens.Type.body, color = Tokens.Color.secondary) },
+            dismissButton = {
+                TextButton(onClick = { confirmOpen = false }, enabled = !deleting) {
+                    Text(stringResource(R.string.cancel), style = Tokens.Type.headline, color = Tokens.Color.secondary)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = {
+                        confirmOpen = false
+                        problem = null
+                        val app = context.applicationContext
+                        SubTvAccount.deleteAccountAsync(app) { reply ->
+                            when (reply) {
+                                DeleteReply.Success -> {
+                                    Toast.makeText(app, R.string.account_delete_success, Toast.LENGTH_LONG).show()
+                                }
+                                is DeleteReply.Failure -> {
+                                    val resId = if (reply.code == "network") R.string.account_unreachable else R.string.account_delete_failed
+                                    problem = app.getString(resId)
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.account_delete_confirm_action), style = Tokens.Type.headline, color = Tokens.Color.danger)
+                }
+            },
+        )
     }
 }
 
@@ -352,6 +417,7 @@ fun AccountHost() {
     }
     val status by SubTvAccount.status.collectAsState()
     val gate by SubTvAccount.gateBlock.collectAsState()
+    val live by LiveState.status.collectAsState()
     var hostNowMs by remember { mutableLongStateOf(SubTvAccount.effectiveNowMs()) }
     LaunchedEffect(status?.planUntil, status?.trialStartedAt, status?.plan) {
         hostNowMs = SubTvAccount.effectiveNowMs()
@@ -366,8 +432,11 @@ fun AccountHost() {
         AccountScreen.NONE -> Unit
         AccountScreen.UPDATE_REQUIRED -> Blocking { UpdateRequiredScreen() }
         AccountScreen.SUBSCRIBE -> {
-            LaunchedEffect(Unit) { SecureData.wipe(context) }
-            Blocking { SubscribeScreen() }
+            if (BuildConfig.IS_PLAY_BUILD && live.demo) Unit
+            else {
+                LaunchedEffect(Unit) { SecureData.wipe(context) }
+                Blocking { SubscribeScreen() }
+            }
         }
     }
 }

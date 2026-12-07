@@ -207,6 +207,12 @@ class ActivityQueue(
         saveToDiskLocked()
     }
 
+    /** Clears all queued events in memory and deletes the on-disk mirror (used on explicit account deletion). */
+    fun clear() = synchronized(lock) {
+        items.clear()
+        runCatching { file?.delete() }
+    }
+
     private fun loadFromDisk() {
         val source = file ?: return
         if (!source.isFile) return
@@ -600,6 +606,13 @@ object ActivityLog {
         record("update_check", mapOf("manual" to manual, "result" to result))
 
     fun subscribeScreen() = record("subscribe_screen")
+
+    /** Clears queued local activity events (called only on explicit account deletion). */
+    fun clearLocalQueue() {
+        if (!::client.isInitialized) return
+        runCatching { client.queue.clear() }
+        runCatching { writer.execute { runCatching { client.queue.clear() } } }
+    }
 
     /** Triggers an immediate background flush (e.g. on app close/background or translation stop). */
     fun flushAsync() {

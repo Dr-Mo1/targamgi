@@ -273,6 +273,12 @@ sealed interface RedeemReply {
     data class Failure(val code: String) : RedeemReply
 }
 
+sealed interface DeleteReply {
+    data object Success : DeleteReply
+    /** [code] is the server's `error`, "network" when it was not reached, or "http_<status>". */
+    data class Failure(val code: String) : DeleteReply
+}
+
 /**
  * The blocking client: anonymous sign-in, token refresh, account-status and redeem-code over the app's own [Http] helper (no
  * new library). Everything here is plain Kotlin so the rules are tested on the JVM with a fake [Http].
@@ -328,6 +334,22 @@ class SubTvAccountClient(
         }
         if (json != null && reply.first in 200..299 && json.optBoolean("ok", false)) return RedeemReply.Success(json.text("plan"), json.text("plan_until"), json.text("kind"))
         return RedeemReply.Failure(json?.text("error") ?: "http_${reply.first}")
+    }
+
+    fun deleteAccount(installId: String? = null): DeleteReply {
+        val payload = JSONObject()
+        installId?.trim()?.takeIf { it.isNotEmpty() }?.let { payload.put("install_id", it) }
+        val reply = authed("/functions/v1/delete-account", payload.toString()) ?: return DeleteReply.Failure("network")
+        val json = try {
+            JSONObject(reply.second)
+        } catch (_: JSONException) {
+            null
+        }
+        if (json != null && reply.first in 200..299 && json.optBoolean("ok", false)) {
+            store.save(null)
+            return DeleteReply.Success
+        }
+        return DeleteReply.Failure(json?.text("error") ?: "http_${reply.first}")
     }
 
     /** An authorized call: after a 401 the token is refreshed once and the call retried once. Null: the server was not reached. */
@@ -409,6 +431,9 @@ object SubTvAccount {
 
     private val refreshingFlow = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = refreshingFlow
+
+    private val deletingFlow = MutableStateFlow(false)
+    val deleting: StateFlow<Boolean> = deletingFlow
 
     private val numberFlow = MutableStateFlow<String?>(null)
     /** "Your account number" (8 characters), null before the first sign-in. */
@@ -520,6 +545,44 @@ object SubTvAccount {
     fun redeemAsync(code: String, onDone: (RedeemReply) -> Unit) {
         scope.launch {
             val reply = redeem(code)
+            Handler(Looper.getMainLooper()).post { onDone(reply) }
+        }
+    }
+
+    /** Permanently deletes the current SubTV account on the server and wipes local account caches on success. */
+    suspend fun deleteAccount(context: Context): DeleteReply = withContext(Dispatchers.IO) {
+        if (!::client.isInitialized) return@withContext DeleteReply.Failure("not_ready")
+        if (!deletingFlow.compareAndSet(false, true)) return@withContext DeleteReply.Failure("busy")
+        val app = context.applicationContext
+        try {
+            runCatching { com.couchsubs.mobile.service.TranslationService.stop(app) }
+            val reply = client.deleteAccount(com.couchsubs.mobile.reporting.ProblemReporter.installId())
+            if (reply is DeleteReply.Success) {
+                lastVerifiedAtMs = 0L
+                lastRefreshAt = 0L
+                statusFlow.value = null
+                gateFlow.value = null
+                numberFlow.value = null
+                runCatching {
+                    secrets?.put(KEY_STATUS_JSON, null)
+                    secrets?.put(KEY_VERIFIED_MS, null)
+                }
+                prefs.edit().remove("dismissed_announcement").commit()
+                runCatching { SecureData.wipe(app) }
+                runCatching { ActivityLog.clearLocalQueue() }
+                runCatching { com.couchsubs.mobile.reporting.ProblemReporter.clearLocalPending() }
+            }
+            reply
+        } finally {
+            syncNumber()
+            deletingFlow.value = false
+        }
+    }
+
+    fun deleteAccountAsync(context: Context, onDone: (DeleteReply) -> Unit) {
+        val app = context.applicationContext
+        scope.launch {
+            val reply = deleteAccount(app)
             Handler(Looper.getMainLooper()).post { onDone(reply) }
         }
     }

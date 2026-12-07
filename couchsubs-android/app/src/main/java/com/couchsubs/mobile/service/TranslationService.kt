@@ -641,8 +641,10 @@ class TranslationService : Service() {
         else startForeground(NOTIFICATION_ID, notification)
     }
 
+    private fun isPlayDemo(): Boolean = BuildConfig.IS_PLAY_BUILD && demo
+
     private fun isAccessAllowed(): Boolean =
-        AccountRules.canTranslate(SubTvAccount.status.value, SubTvAccount.gateBlock.value, SubTvAccount.effectiveNowMs())
+        isPlayDemo() || AccountRules.canTranslate(SubTvAccount.status.value, SubTvAccount.gateBlock.value, SubTvAccount.effectiveNowMs())
 
     private fun stopForInactiveAccess(offlineUnverified: Boolean = false) {
         if (!offlineUnverified) SecureData.wipe(applicationContext)
@@ -659,12 +661,12 @@ class TranslationService : Service() {
     private fun begin() {
         // Çeviri dışında açılan bekleme sunucusu aynı kapıyı tutar; oturumun sunucusundan önce kapanır.
         stopStandby()
+        demo = demoRequested
+        demoRequested = false
         if (!isAccessAllowed()) {
             stopForInactiveAccess()
             return
         }
-        demo = demoRequested
-        demoRequested = false
         val xbox = settings.xbox && !demo
         val console = settings.console
         val accountId = settings.accountId
@@ -728,49 +730,52 @@ class TranslationService : Service() {
             return
         }
         // 1.0.52: verify subscription status online when uncached or offline grace expired (closes firewall/offline local-pack bypass).
-        if (SubTvAccount.needsOnlineVerification()) kotlinx.coroutines.runBlocking { SubTvAccount.refreshStatus() }
-        if (!SubTvAccount.canTranslateVerifiedNow()) {
-            val blocked = AccountRules.blocksTranslation(SubTvAccount.status.value, SubTvAccount.gateBlock.value, SubTvAccount.effectiveNowMs())
-            stopForInactiveAccess(offlineUnverified = !blocked)
-            return
-        }
-        // 1.0.48 part B: Arabic data lives off the APK in filesDir/secure-data/. Never run translation without it.
-        if (settings.translationLanguage == "ar") {
-            val style = settings.translationStyle
-            while (!destroyed && !SecureData.isReady(style)) {
+        // Play-only reviewer demo mode runs purely on built-in sample frames + DemoScript lines without requiring a live subscription.
+        if (!isPlayDemo()) {
+            if (SubTvAccount.needsOnlineVerification()) kotlinx.coroutines.runBlocking { SubTvAccount.refreshStatus() }
+            if (!SubTvAccount.canTranslateVerifiedNow()) {
+                val blocked = AccountRules.blocksTranslation(SubTvAccount.status.value, SubTvAccount.gateBlock.value, SubTvAccount.effectiveNowMs())
+                stopForInactiveAccess(offlineUnverified = !blocked)
+                return
+            }
+            // 1.0.48 part B: Arabic data lives off the APK in filesDir/secure-data/. Never run translation without it.
+            if (settings.translationLanguage == "ar") {
+                val style = settings.translationStyle
+                while (!destroyed && !SecureData.isReady(style)) {
+                    if (!isAccessAllowed()) {
+                        stopForInactiveAccess()
+                        return
+                    }
+                    LiveState.update { it.copy(phase = getString(R.string.phase_preparing_dictionary)) }
+                    val sync = SecureData.syncBlocking(force = true)
+                    if (sync is SecureDataSyncResult.AccessInactive) {
+                        SubTvAccount.onGateError(
+                            com.couchsubs.mobile.translation.GateException(com.couchsubs.mobile.translation.GateError.ACCESS_ENDED, "access_inactive"),
+                        )
+                        stopForInactiveAccess()
+                        return
+                    }
+                    if (SecureData.isReady(style)) break
+                    var waited = 0L
+                    while (!destroyed && waited < 5_000L) {
+                        try {
+                            Thread.sleep(250L)
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                        waited += 250L
+                    }
+                }
+                if (destroyed) {
+                    releaseParts()
+                    return
+                }
                 if (!isAccessAllowed()) {
                     stopForInactiveAccess()
                     return
                 }
-                LiveState.update { it.copy(phase = getString(R.string.phase_preparing_dictionary)) }
-                val sync = SecureData.syncBlocking(force = true)
-                if (sync is SecureDataSyncResult.AccessInactive) {
-                    SubTvAccount.onGateError(
-                        com.couchsubs.mobile.translation.GateException(com.couchsubs.mobile.translation.GateError.ACCESS_ENDED, "access_inactive"),
-                    )
-                    stopForInactiveAccess()
-                    return
-                }
-                if (SecureData.isReady(style)) break
-                var waited = 0L
-                while (!destroyed && waited < 5_000L) {
-                    try {
-                        Thread.sleep(250L)
-                    } catch (_: InterruptedException) {
-                        break
-                    }
-                    waited += 250L
-                }
+                LiveState.update { it.copy(phase = getString(R.string.phase_preparing)) }
             }
-            if (destroyed) {
-                releaseParts()
-                return
-            }
-            if (!isAccessAllowed()) {
-                stopForInactiveAccess()
-                return
-            }
-            LiveState.update { it.copy(phase = getString(R.string.phase_preparing)) }
         }
         translationLoggedStarted = true
         ActivityLog.translateStart(settings.translationStyle.id, playedGame)
@@ -1563,8 +1568,9 @@ class TranslationService : Service() {
     /** Seçili motor; deneme modunda motor çeviremezse örnek satırların hazır çevirisi ([DemoTranslator]). */
     private fun engineTranslator(free: TextTranslator, style: com.couchsubs.mobile.translation.TranslationStyle): TextTranslator =
         run {
-            val data = styleData(style)
             val target = settings.translationLanguage
+            if (isPlayDemo()) return@run DemoTranslator(null, language = target)
+            val data = styleData(style)
             val fallback = if (target == "ar") {
                 if (settings.engine == EngineChoice.SERVER) free
                 else settings.apiKey(EngineChoice.DEEPL)?.takeIf { it.isNotBlank() }?.let {

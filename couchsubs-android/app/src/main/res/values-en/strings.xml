@@ -1039,6 +1039,14 @@
     <string name="update_required_title">Please update the app</string>
     <string name="update_required_body">This version is too old to keep working. Update it first.</string>
     <string name="update_open_play">Update on Google Play</string>
+    <string name="account_delete_button">Delete account</string>
+    <string name="account_delete_working">Deleting account…</string>
+    <string name="account_delete_confirm_title">Delete account permanently?</string>
+    <string name="account_delete_confirm_body">Your SubTV account will be permanently deleted along with its usage log, translation improvement lines, and support reports. This action cannot be undone.</string>
+    <string name="account_delete_play_note">Note: Deleting your account in the app does not automatically cancel an active Google Play subscription. Cancel it in Google Play → Payments &amp; subscriptions → Subscriptions.</string>
+    <string name="account_delete_confirm_action">Confirm deletion</string>
+    <string name="account_delete_success">Your account and data have been deleted.</string>
+    <string name="account_delete_failed">Could not delete your account right now. Please try again in a moment.</string>
     <!-- 1.0.48 SubTV: account, free trial and subscription (end) -->
     <!-- 1.0.48 part B: secure-data, privacy notice and home update button (begin) -->
     <string name="phase_preparing_dictionary">Preparing dictionary…</string>
