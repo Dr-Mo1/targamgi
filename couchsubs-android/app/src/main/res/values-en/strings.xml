@@ -1038,6 +1038,7 @@
     <string name="redeem_failed">Something went wrong, try again in a moment</string>
     <string name="update_required_title">Please update the app</string>
     <string name="update_required_body">This version is too old to keep working. Update it first.</string>
+    <string name="update_open_play">Update on Google Play</string>
     <!-- 1.0.48 SubTV: account, free trial and subscription (end) -->
     <!-- 1.0.48 part B: secure-data, privacy notice and home update button (begin) -->
     <string name="phase_preparing_dictionary">Preparing dictionary…</string>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Google Play flavor manifest overlay: removes self-updater install permission and PackageInstaller receiver. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+    <application>
+        <receiver
+            android:name="com.couchsubs.mobile.update.UpdateInstallReceiver"
+            tools:node="remove" />
+    </application>
+</manifest>

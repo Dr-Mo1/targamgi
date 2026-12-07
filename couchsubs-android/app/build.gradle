@@ -72,12 +72,6 @@ android {
         // Yedek adres: workers.dev'e ulaşamayan ağlar için (DNS/reklam engelleyici/operatör, #583). Aynı Worker.
         buildConfigField 'String', 'PACKS_FALLBACK_URL', "\"${secret('packs.fallbackUrl', '')}\""
         buildConfigField 'String', 'FACEBOOK_APP_ID', "\"${''}\""
-        // Over-the-air update manifest (sideloaded APK, no Play Store): a GitHub release asset that Claude publishes with each
-        // release. Blank = update check off. Override with -Pcouchsubs.updateUrl=...
-        buildConfigField 'String', 'UPDATE_URL', "\"${findProperty('couchsubs.updateUrl') ?: 'https://github.com/Dr-Mo1/targamgi/releases/download/targamgi-latest/update.json'}\""
-        // Fallback manifest on the Cloudflare Worker in case GitHub is blocked or throttled (same worker as apkUrl).
-        // Override with -Pcouchsubs.updateFallbackUrl=...
-        buildConfigField 'String', 'UPDATE_FALLBACK_URL', "\"${findProperty('couchsubs.updateFallbackUrl') ?: 'https://dl.subtv.app/update.json'}\""
         buildConfigField 'String', 'REPORTS_URL', groovy.json.JsonOutput.toJson((findProperty('couchsubs.reportsUrl') ?: 'https://bmbjlvbldyxkmxoinzdd.supabase.co').toString())
         buildConfigField 'String', 'REPORTS_KEY', groovy.json.JsonOutput.toJson((findProperty('couchsubs.reportsKey') ?: 'sb_publishable_F3Bcwzd7StCILckukgSyJg_2h-bmuMC').toString())
         buildConfigField 'String', 'TRANSLATE_APP_TOKEN', groovy.json.JsonOutput.toJson(translateAppToken)
@@ -134,6 +128,26 @@ android {
                 keyAlias releaseSigning.keyAlias
                 keyPassword releaseSigning.keyPassword
             }
+        }
+    }
+    flavorDimensions = ['distribution']
+    productFlavors {
+        website {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'IS_PLAY_BUILD', 'false'
+            // Over-the-air update manifest (sideloaded APK, no Play Store): a GitHub release asset published with each
+            // release. Blank = update check off. Override with -Pcouchsubs.updateUrl=...
+            buildConfigField 'String', 'UPDATE_URL', "\"${findProperty('couchsubs.updateUrl') ?: 'https://github.com/Dr-Mo1/targamgi/releases/download/targamgi-latest/update.json'}\""
+            // Fallback manifest on the Cloudflare Worker in case GitHub is blocked or throttled (same worker as apkUrl).
+            // Override with -Pcouchsubs.updateFallbackUrl=...
+            buildConfigField 'String', 'UPDATE_FALLBACK_URL', "\"${findProperty('couchsubs.updateFallbackUrl') ?: 'https://dl.subtv.app/update.json'}\""
+        }
+        play {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'IS_PLAY_BUILD', 'true'
+            // Google Play updates the app itself: self-updating outside Play is strictly prohibited.
+            buildConfigField 'String', 'UPDATE_URL', '""'
+            buildConfigField 'String', 'UPDATE_FALLBACK_URL', '""'
         }
     }
     buildTypes {

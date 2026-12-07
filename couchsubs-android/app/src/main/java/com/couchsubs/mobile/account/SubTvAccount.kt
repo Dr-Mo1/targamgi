@@ -436,10 +436,14 @@ object SubTvAccount {
             Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID), prefs.getString("device_id", null),
         ) { UUID.randomUUID().toString() }
         if (save) prefs.edit().putString("device_id", id).apply()
-        val liveHw = DeviceFingerprint.readHardwareId()
-        val cachedHw = runCatching { vault?.get(KEY_HARDWARE_ID) }.getOrNull()?.takeIf { it.length == 64 }
-        val hwId = liveHw ?: cachedHw
-        if (liveHw != null && liveHw != cachedHw) runCatching { vault?.put(KEY_HARDWARE_ID, liveHw) }
+        val hwId = if (com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) {
+            null
+        } else {
+            val liveHw = DeviceFingerprint.readHardwareId()
+            val cachedHw = runCatching { vault?.get(KEY_HARDWARE_ID) }.getOrNull()?.takeIf { it.length == 64 }
+            if (liveHw != null && liveHw != cachedHw) runCatching { vault?.put(KEY_HARDWARE_ID, liveHw) }
+            liveHw ?: cachedHw
+        }
         client = SubTvAccountClient(Http.Default, PrefsSessionStore(prefs), id, hardwareId = hwId)
         numberFlow.value = AccountRules.accountNumber(client.userId())
     }

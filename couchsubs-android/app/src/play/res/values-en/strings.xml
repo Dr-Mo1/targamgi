@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Google Play flavor English overrides: Play update wording, Play Store referral URL, and support-only contact. -->
+<resources>
+    <string name="contact_message">Hello, I need technical support for SubTV. Account number: %1$s</string>
+    <string name="contact_message_no_number">Hello, I need technical support for SubTV.</string>
+    <string name="contact_email_subject">SubTV support — account number: %1$s</string>
+    <string name="contact_email_subject_no_number">SubTV support</string>
+    <string name="update_required_body">This version is too old to keep working. Please update the app on Google Play.</string>
+    <string name="referral_share_text">Try SubTV for instant Arabic subtitles on your PlayStation TV or phone:&#10;https://play.google.com/store/apps/details?id=com.targamgi.app&#10;Enter my invite code in the app: %1$s</string>
+</resources>

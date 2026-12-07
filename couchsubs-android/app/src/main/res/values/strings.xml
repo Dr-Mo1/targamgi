@@ -230,7 +230,7 @@
     <string name="ok">موافق</string>
     <string name="next_continue">متابعة</string>
     <string name="setup_step">الإعداد · الخطوة %1$d من 3</string>
-    <string name="url_privacy" translatable="false">https://couchsubs.enmeraapps.com/gizlilik</string>
+    <string name="url_privacy" translatable="false">https://subtv.app/privacy</string>
     <string name="url_help" translatable="false">https://github.com/yorulmazsinan/couchsubs/issues</string>
     <string name="url_source" translatable="false">https://github.com/Dr-Mo1/targamgi</string>
     <string name="url_tvs" translatable="false">https://github.com/yorulmazsinan/couchsubs#hangi-tvlerde-çalışır</string>
@@ -1052,6 +1052,7 @@
     <string name="redeem_failed">حدثت مشكلة، حاول مرة أخرى بعد قليل</string>
     <string name="update_required_title">يجب تحديث التطبيق</string>
     <string name="update_required_body">هذا الإصدار قديم ولن يستمر في العمل. يُرجى تحديثه أولًا.</string>
+    <string name="update_open_play">التحديث من متجر جوجل بلاي</string>
     <!-- 1.0.48 SubTV: account, free trial and subscription (end) -->
     <!-- 1.0.48 part B: secure-data, privacy notice and home update button (begin) -->
     <string name="phase_preparing_dictionary">جارٍ تجهيز القاموس…</string>

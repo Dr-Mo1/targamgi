@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 /** Shown above every screen (MainActivity); nothing is drawn while there is no update. */
 @Composable
 fun UpdateHost() {
+    if (com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) return
     val context = LocalContext.current
     val state by UpdateController.state.collectAsState()
     val english = context.resources.getBoolean(R.bool.ui_english)
@@ -140,6 +141,7 @@ private fun openInstallPermission(context: Context) {
 /** Settings row: runs the check by hand and says the result under the title. A newer release opens the dialog instead. */
 @Composable
 fun UpdateCheckRow() {
+    if (com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -170,6 +172,7 @@ fun UpdateCheckRow() {
  */
 @Composable
 fun HomeUpdateButton() {
+    if (com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val updateState by UpdateController.state.collectAsState()

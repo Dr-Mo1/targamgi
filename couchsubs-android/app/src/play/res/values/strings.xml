@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Google Play flavor Arabic overrides: Play update wording, Play Store referral URL, support-only contact, and our own help URLs. -->
+<resources>
+    <string name="url_help" translatable="false">https://subtv.app/#faq</string>
+    <string name="url_tvs" translatable="false">https://subtv.app/#steps</string>
+    <string name="contact_message">مرحبًا، أحتاج مساعدة فنية في SubTV. رقم الحساب: %1$s</string>
+    <string name="contact_message_no_number">مرحبًا، أحتاج مساعدة فنية في SubTV.</string>
+    <string name="contact_email_subject">دعم SubTV — رقم الحساب: %1$s</string>
+    <string name="contact_email_subject_no_number">دعم SubTV</string>
+    <string name="update_required_body">هذا الإصدار قديم ولن يستمر في العمل. يُرجى تحديث التطبيق من متجر جوجل بلاي.</string>
+    <string name="referral_share_text">جرّب تطبيق تَرْجَمْجِي (SubTV) لترجمة ألعاب البلايستيشن فوريًا إلى العربية على التلفزيون أو الهاتف:&#10;https://play.google.com/store/apps/details?id=com.targamgi.app&#10;استخدم رمز دعوتي داخل التطبيق: %1$s</string>
+</resources>

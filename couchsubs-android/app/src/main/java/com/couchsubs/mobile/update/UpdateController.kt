@@ -79,6 +79,7 @@ object UpdateController {
 
     /** Cold start of the main activity: forget "Later", delete old APKs and abandoned install sessions, check for an update. */
     fun coldStart(context: Context) {
+        if (BuildConfig.IS_PLAY_BUILD) return
         val app = context.applicationContext
         dismissedCode = 0
         scope.launch(Dispatchers.IO) {
@@ -109,7 +110,7 @@ object UpdateController {
      * [manual] (Settings button) clears the dismissal, so the dialog comes back, and the caller shows the result text.
      */
     suspend fun check(context: Context, manual: Boolean): CheckResult {
-        if (BuildConfig.UPDATE_URL.isBlank()) return CheckResult.FAILED
+        if (BuildConfig.IS_PLAY_BUILD || BuildConfig.UPDATE_URL.isBlank()) return CheckResult.FAILED
         if (manual) dismissedCode = 0
         return checkLock.withLock {
             withContext(Dispatchers.IO) {
@@ -152,6 +153,7 @@ object UpdateController {
 
     /** "Update now" / "Try again": download, verify, install. */
     fun startUpdate(context: Context) {
+        if (BuildConfig.IS_PLAY_BUILD) return
         val info = infoOf(current.value) ?: return
         if (current.value is UpdateState.Downloading || current.value is UpdateState.Installing) return
         val app = context.applicationContext
@@ -171,6 +173,7 @@ object UpdateController {
 
     /** Back from the "Install unknown apps" settings page: carry on if it was granted. */
     fun onResume(context: Context) {
+        if (BuildConfig.IS_PLAY_BUILD) return
         if (current.value is UpdateState.NeedsPermission && context.packageManager.canRequestPackageInstalls()) startUpdate(context)
     }
 

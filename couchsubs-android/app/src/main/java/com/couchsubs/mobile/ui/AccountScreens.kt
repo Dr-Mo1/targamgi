@@ -313,11 +313,22 @@ fun SubscribeScreen() {
 @Composable
 fun UpdateRequiredScreen() {
     val context = LocalContext.current
-    // Show the update dialog at once when a newer release exists (the same check the Settings row runs).
-    LaunchedEffect(Unit) { UpdateController.check(context.applicationContext, manual = true) }
+    if (!BuildConfig.IS_PLAY_BUILD) {
+        // Show the update dialog at once when a newer release exists (the same check the Settings row runs).
+        LaunchedEffect(Unit) { UpdateController.check(context.applicationContext, manual = true) }
+    }
     ScreenScaffold(top = { TopBar() }) {
         Heading(stringResource(R.string.update_required_title), stringResource(R.string.update_required_body))
-        RowList(listOf({ UpdateCheckRow() }))
+        if (BuildConfig.IS_PLAY_BUILD) {
+            PrimaryButton(stringResource(R.string.update_open_play)) {
+                val pkg = context.packageName
+                val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(market) }.onFailure { runCatching { context.startActivity(web) } }
+            }
+        } else {
+            RowList(listOf({ UpdateCheckRow() }))
+        }
     }
 }
 

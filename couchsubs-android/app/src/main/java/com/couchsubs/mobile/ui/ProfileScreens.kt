@@ -527,7 +527,7 @@ fun SettingsScreen(onBack: () -> Unit, onPacks: () -> Unit, onTarget: () -> Unit
                     if (settings.xbox) ({ RowItem(stringResource(R.string.settings_xbox_audio), stringResource(R.string.settings_xbox_audio_short)) {
                         Switch(xboxAudio, { xboxAudio = it; settings.xboxAudioOnDevice = it })
                     } }) else null,
-                    { UpdateCheckRow() },
+                    if (!com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) ({ UpdateCheckRow() }) else null,
 
                 ))
                 XboxSignOutRow()
@@ -663,21 +663,24 @@ private fun OpenSourceScreen(onBack: () -> Unit) {
         // is the target, and the progress and the channel state are written on the page.
         Column(
             Modifier.fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    val result = com.couchsubs.mobile.update.BetaChannelToggle.tap(versionTaps, channel)
-                    versionTaps = result.count
-                    if (result.toggled) {
-                        Services.settings.updateChannel = result.channel
-                        channel = result.channel
-                        // Sent once per version, so the release owner sees at once that this phone is on beta.
-                        com.couchsubs.mobile.reporting.ProblemReporter.start(result.channel)
-                        val message = if (result.channel == com.couchsubs.mobile.update.UpdateChannel.BETA) R.string.beta_channel_on else R.string.beta_channel_off
-                        android.widget.Toast.makeText(context, context.getString(message), android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
+                .then(
+                    if (com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) Modifier
+                    else Modifier.clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        val result = com.couchsubs.mobile.update.BetaChannelToggle.tap(versionTaps, channel)
+                        versionTaps = result.count
+                        if (result.toggled) {
+                            Services.settings.updateChannel = result.channel
+                            channel = result.channel
+                            // Sent once per version, so the release owner sees at once that this phone is on beta.
+                            com.couchsubs.mobile.reporting.ProblemReporter.start(result.channel)
+                            val message = if (result.channel == com.couchsubs.mobile.update.UpdateChannel.BETA) R.string.beta_channel_on else R.string.beta_channel_off
+                            android.widget.Toast.makeText(context, context.getString(message), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
                 .padding(vertical = 12.dp),
         ) {
             Text(
@@ -685,12 +688,14 @@ private fun OpenSourceScreen(onBack: () -> Unit) {
                 style = Tokens.Type.caption,
                 color = Tokens.Color.secondary,
             )
-            val note = when {
-                versionTaps >= 3 -> R.string.beta_channel_keep_tapping
-                channel == com.couchsubs.mobile.update.UpdateChannel.BETA -> R.string.beta_channel_active
-                else -> null
+            if (!com.couchsubs.mobile.BuildConfig.IS_PLAY_BUILD) {
+                val note = when {
+                    versionTaps >= 3 -> R.string.beta_channel_keep_tapping
+                    channel == com.couchsubs.mobile.update.UpdateChannel.BETA -> R.string.beta_channel_active
+                    else -> null
+                }
+                if (note != null) Text(stringResource(note), style = Tokens.Type.caption, color = Tokens.Color.accentText)
             }
-            if (note != null) Text(stringResource(note), style = Tokens.Type.caption, color = Tokens.Color.accentText)
         }
         SecondaryButton(stringResource(R.string.about_source)) { open(context, context.getString(R.string.url_source)) }
     }
