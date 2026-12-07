@@ -34,6 +34,7 @@
     <string name="phase_console_rp_crashed">Remote Play on the PS5 has crashed. Turn the PS5 off completely (not rest mode) and back on, then connect again.</string>
     <string name="phase_no_picture">Check that your PS5 is on and Remote Play is enabled, then start translation again.</string>
     <string name="phase_not_found">Make sure the PS5 is on (not in rest mode), on the same Wi-Fi as this phone, and that Remote Play is enabled in its settings.</string>
+    <string name="phase_not_on_wifi">Your phone is not on Wi-Fi right now, so it cannot reach the PS5. Turn off mobile data and make sure Wi-Fi is connected.</string>
     <string name="phase_asleep">PS5 did not wake from rest mode.</string>
     <string name="phase_passcode">The PS5 asks for this account\'s login passcode. Enter it in Settings, or turn off this account\'s login passcode on the PS5.</string>
     <string name="phase_passcode_incorrect">The PS5 didn\'t accept the login passcode in Settings. Correct it, or turn off this account\'s login passcode on the PS5.</string>
@@ -1073,6 +1074,7 @@
     <string name="first_tv_title">On the TV too</string>
     <string name="first_tv_note">Needs a one-time setup on the TV</string>
     <string name="pair_wifi_24ghz">Your phone is on a 2.4 GHz network, so subtitles may lag. If your home has a 5 GHz network, connect to it.</string>
+    <string name="pair_no_wifi_hint">Your phone is not on Wi-Fi right now, so it cannot reach the PS5. Turn off mobile data, make sure Wi-Fi is connected, then tap Pair.</string>
     <string name="help_button">I need help</string>
     <string name="help_message">Hello, I need help setting up SubTV.</string>
     <string name="help_step_pair">Step: PlayStation pairing</string>

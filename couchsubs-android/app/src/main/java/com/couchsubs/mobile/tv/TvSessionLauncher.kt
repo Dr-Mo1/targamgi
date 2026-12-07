@@ -109,35 +109,48 @@ object TvSessionLauncher {
         sleep: (Long) -> Boolean = { TvOpenRetry.waitOrRetry(it) },
         onOpenResult: (TvOpenProblem?) -> Unit = {}, now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         rule: AndroidTvOpenRule = AndroidTvOpenRule(),
+    ) = keepAndroidTvOpen(tv, { server }, active, connected, open, log, sleep, onOpenResult, now, rule)
+
+    internal fun keepAndroidTvOpen(
+        tv: InstalledTv, server: () -> String?, active: () -> Boolean, connected: () -> Boolean,
+        open: (String, Int, String?) -> String, log: (String) -> Unit = {},
+        sleep: (Long) -> Boolean = { TvOpenRetry.waitOrRetry(it) },
+        onOpenResult: (TvOpenProblem?) -> Unit = {}, now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+        rule: AndroidTvOpenRule = AndroidTvOpenRule(),
     ) {
         val adbPort = tv.port.takeIf { it > 0 } ?: com.couchsubs.mobile.tv.android.AdbConnection.DEFAULT_PORT
-        val params = com.couchsubs.mobile.tv.android.AndroidTvInstaller.launchParams(server)
         var last: String? = null
         while (active()) {
             if (rule.shouldTry(connected(), now())) {
-                val result = try {
-                    val output = open(tv.host, adbPort, params)
-                    // Uygulama TV'de çalışırken bulunduysa `am start` gönderilmedi: açılış sayılmaz.
-                    if (output != com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING) rule.opened()
-                    onOpenResult(null)
-                    "açıldı: $output"
-                } catch (error: Exception) {
-                    onOpenResult(TvOpenProblem.ofAndroidTv(error))
-                    "açılamadı: ${error.message ?: error.javaClass.simpleName}"
+                val currentServer = server()
+                if (currentServer == null) {
+                    onOpenResult(TvOpenProblem.DEBUG_OFF)
+                } else {
+                    val params = com.couchsubs.mobile.tv.android.AndroidTvInstaller.launchParams(currentServer)
+                    val result = try {
+                        val output = open(tv.host, adbPort, params)
+                        // Uygulama TV'de çalışırken bulunduysa `am start` gönderilmedi: açılış sayılmaz.
+                        if (output != com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING) rule.opened()
+                        onOpenResult(null)
+                        "açıldı: $output"
+                    } catch (error: Exception) {
+                        onOpenResult(TvOpenProblem.ofAndroidTv(error))
+                        "açılamadı: ${error.message ?: error.javaClass.simpleName}"
+                    }
+                    // Aynı sonuç her denemede yeniden yazılmaz.
+                    if (result != last) log("Android TV (${tv.host}:$adbPort) telefonun adresiyle $result")
+                    last = result
                 }
-                // Aynı sonuç her denemede yeniden yazılmaz.
-                if (result != last) log("Android TV (${tv.host}:$adbPort) telefonun adresiyle $result")
-                last = result
             }
             if (sleep(ANDROID_CHECK_MS)) rule.reset()
         }
     }
 
     /** Telefonun TV'ye bakan adresiyle altyazı sunucusu ("http://192.168.1.20:8787"); bilinemezse null. */
-    private fun serverAddress(remote: InetAddress, port: Int): String? {
+    private fun serverAddress(remote: InetAddress, port: Int): String? = runCatching {
         val own = DatagramSocket().use { it.connect(InetSocketAddress(remote, 9)); it.localAddress.hostAddress } ?: return null
-        return "http://${if (own.contains(':')) "[$own]" else own}:$port"
-    }
+        "http://${if (own.contains(':')) "[$own]" else own}:$port"
+    }.getOrNull()
 
     /**
      * LG: [launch]'tan sonra çeviri sürdükçe CouchSubs TV'yi önde tutar ([LgKeeper]; Windows/Mac/iPhone'daki bekçiyle aynı
@@ -148,7 +161,7 @@ object TvSessionLauncher {
                    onOpenResult: (TvOpenProblem?) -> Unit = {}, active: () -> Boolean) {
         val tv = settings.installedTv ?: return
         if (tv.brand != TvBrand.LG || !active()) return
-        val remote = InetAddress.getByName(tv.host)
+        val remote = runCatching { InetAddress.getByName(tv.host) }.getOrNull() ?: return
         if (!SubtitleAccess.isLocalPeer(remote)) return
         LgKeeper.keep(open = { serverAddress(remote, port)?.let { LgKeeper.ssapControl(settings, tv, remote, it, key) } },
             active = active, consolePort = consolePort, log = log, onOpenResult = onOpenResult, retry = TvOpenRetry::take)
@@ -202,18 +215,18 @@ object TvSessionLauncher {
                active: () -> Boolean) {
         val tv = settings.installedTv ?: return
         if (!active()) return
-        val remote = InetAddress.getByName(tv.host)
+        val remote = runCatching { InetAddress.getByName(tv.host) }.getOrNull() ?: return
         if (!SubtitleAccess.isLocalPeer(remote)) return
-        val server = serverAddress(remote, port) ?: return
         if (tv.brand == TvBrand.ANDROID_TV) {
             if (adbKeyFile == null) return
-            keepAndroidTvOpen(tv, server, active, connected, open = { host, adbPort, params ->
+            keepAndroidTvOpen(tv, { serverAddress(remote, port) }, active, connected, open = { host, adbPort, params ->
                 if (!com.couchsubs.mobile.tv.android.AndroidTvInstaller.isReachable(host, adbPort)) throw java.io.IOException("ADB kapalı")
                 com.couchsubs.mobile.tv.android.AndroidTvInstaller(host, adbPort,
                     adbKey = { com.couchsubs.mobile.tv.samsung.AdbKey.loadOrCreate(adbKeyFile) }).open(params)
             }, log = log, onOpenResult = onOpenResult)
             return
         }
+        val server = serverAddress(remote, port) ?: return
         // Samsung: önce geliştirici bağlantısı (sdb `was_execute`; Windows, Mac ve iPhone ile aynı). Uzaktan kumanda
         // bağlantısıyla açmayı bazı TV'ler sessizce yok sayıyor (Tizen 9.0, #412; iPhone build 27). sdb yalnız geliştirici modu
         // açık ve Host PC IP bu telefonsa çalışır (telefondan kurulduysa öyledir); değilse uzaktan kumandaya geçilir.

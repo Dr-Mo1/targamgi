@@ -223,4 +223,24 @@ class TvSessionLauncherTest {
         assertFalse(TvOpenProblem.otherNetwork("192.168.0.20", null)) // no Wi-Fi address: say nothing new
         assertFalse(TvOpenProblem.otherNetwork("lgwebostv.local", "192.168.1.12"))
     }
+
+    @Test
+    fun androidTvUsesLatestPhoneAddressOnLaterAttempts() {
+        val opened = mutableListOf<String>()
+        val addresses = ArrayDeque(listOf("http://192.168.0.10:8787", "http://192.168.1.25:8787"))
+        var rounds = 0
+        TvSessionLauncher.keepAndroidTvOpen(
+            InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120", 5555),
+            server = { addresses.removeFirstOrNull() },
+            active = { rounds < 2 },
+            connected = { false },
+            open = { _, _, params -> opened += params.orEmpty(); "Starting" },
+            sleep = { rounds++; false },
+            now = { rounds * 30_000L },
+        )
+        assertEquals(
+            listOf("""{"server":"http://192.168.0.10:8787"}""", """{"server":"http://192.168.1.25:8787"}"""),
+            opened,
+        )
+    }
 }

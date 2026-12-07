@@ -215,4 +215,35 @@ class ActivityLogTest {
             assertFalse(secretKey, secretKey in ActivityRules.ALLOWED_SETTING_KEYS)
         }
     }
+
+    @Test
+    fun nestedNetMapSerializesAsJsonObjectAndSurvivesRestart() {
+        val dir = Files.createTempDirectory("activity-net").toFile()
+        try {
+            val file = File(dir, "events.json")
+            val net = SetupTelemetry.netData(
+                activeWifi = true, activeCellular = false, activeEthernet = false, activeVpn = false,
+                wifiIpv4 = "192.168.1.5", wifiFrequencyMhz = 2437, targetHost = "192.168.1.20", includeSameSubnet = true,
+            )
+            val event = ActivityEvent("ps5_error", "2026-12-07T02:30:00Z", mapOf("code" to "not_found", "net" to net))
+            val json = event.toJson()
+            val netObj = json.getJSONObject("data").getJSONObject("net")
+            assertEquals("wifi", netObj.getString("active"))
+            assertEquals(true, netObj.getBoolean("wifi_ip"))
+            assertEquals(2.4, netObj.getDouble("band"), 0.001)
+            assertEquals(false, netObj.getBoolean("vpn"))
+            assertEquals(true, netObj.getBoolean("same_subnet"))
+
+            val queue = ActivityQueue(file)
+            assertTrue(queue.enqueue(event))
+            val reloaded = ActivityQueue(file).peekBatch().single()
+            @Suppress("UNCHECKED_CAST")
+            val reloadedNet = reloaded.data["net"] as Map<String, Any?>
+            assertEquals("wifi", reloadedNet["active"])
+            assertEquals(true, reloadedNet["wifi_ip"])
+            assertEquals(true, reloadedNet["same_subnet"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

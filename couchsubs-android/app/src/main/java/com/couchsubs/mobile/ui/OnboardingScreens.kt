@@ -47,6 +47,7 @@ import com.couchsubs.mobile.remoteplay.ConsoleInfo
 import com.couchsubs.mobile.remoteplay.Registration
 import com.couchsubs.mobile.remoteplay.RegistrationException
 import com.couchsubs.mobile.remoteplay.RegistrationFailure
+import com.couchsubs.mobile.remoteplay.WifiHint
 import com.couchsubs.mobile.settings.SubtitleTarget
 import com.couchsubs.mobile.tv.DisplayChoice
 import com.couchsubs.mobile.tv.FoundTv
@@ -124,10 +125,12 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
     val scope = rememberCoroutineScope()
     val failures = registrationErrors()
     var onWifi by remember { mutableStateOf(onLocalNetwork(context)) }
+    var hasWifiIp by remember { mutableStateOf(ConsoleDiscovery.localIPv4() != null) }
     // Live ticks: keep looking (Wi-Fi and the PS5) until the PS5 answers, so turning it on or joining Wi-Fi ticks by itself.
     LaunchedEffect(Unit) {
         while (true) {
             onWifi = onLocalNetwork(context)
+            hasWifiIp = withContext(Dispatchers.IO) { ConsoleDiscovery.localIPv4() != null }
             val list = withContext(Dispatchers.IO) { ConsoleDiscovery.discover(null, 3000) }
             if (host.isEmpty()) list.firstOrNull()?.let { host = it.host }
             consoles = list
@@ -138,8 +141,10 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
     }
     val pin = Registration.parsePin(code)
     val found = !consoles.isNullOrEmpty()
+    val wifiReady = WifiHint.isChecklistReady(hasWifiIp, onWifi, found)
+    val wifiHint = if (found) WifiHint.Hint.NONE else WifiHint.decide(hasWifiIp, onWifi)
     val consoleKnown = found || (manual && ManualAddress.normalize(host) != null)
-    val next = PairNext.of(onWifi || found, consoleKnown, pin != null)
+    val next = PairNext.of(wifiReady, consoleKnown, pin != null)
     ScreenScaffold(top = { TopBar(onBack = onBack) { SkipAction(onSkip) } }, bottom = {
         if (!manual) GhostButton(stringResource(R.string.pair_not_found)) { manual = true }
         PrimaryButton(stringResource(R.string.pair_button), enabled = !working && pin != null && host.isNotBlank()) {
@@ -157,14 +162,21 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
             scope.launch {
                 try {
                     settings.console = withContext(Dispatchers.IO) { Registration.register(address, accountId, pin!!) }
-                    ActivityLog.pairResult(true, SetupTelemetry.pairReason(null))
+                    ActivityLog.pairResult(true, SetupTelemetry.pairReason(null), address)
                     onDone()
                 } catch (error: RegistrationException) {
-                    ActivityLog.pairResult(false, SetupTelemetry.pairReason(error.failure))
+                    val wifiIpNow = withContext(Dispatchers.IO) { ConsoleDiscovery.localIPv4() != null }
+                    hasWifiIp = wifiIpNow
+                    onWifi = onLocalNetwork(context)
+                    ActivityLog.pairResult(false, SetupTelemetry.pairReason(error.failure), address, error.detail)
                     com.couchsubs.mobile.reporting.ProblemReporter.error("ps5.pair", "${error.failure}: ${error.detail.orEmpty()}")
-                    problem = failures(error.failure) + (error.detail?.let { " ($it)" } ?: "")
+                    problem = if (WifiHint.useNoWifiPairError(error.failure, wifiIpNow)) {
+                        context.getString(R.string.pair_no_wifi_hint)
+                    } else {
+                        failures(error.failure) + (error.detail?.let { " ($it)" } ?: "")
+                    }
                 } catch (error: Exception) {
-                    ActivityLog.pairResult(false, SetupTelemetry.pairReason(RegistrationFailure.FAILED))
+                    ActivityLog.pairResult(false, SetupTelemetry.pairReason(RegistrationFailure.FAILED), address, error.message)
                     com.couchsubs.mobile.reporting.ProblemReporter.error("ps5.pair", error.message)
                     problem = error.message
                 } finally {
@@ -178,10 +190,11 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
         if (wifiMhz != null && wifiMhz in 2400..2500) NoteTile(stringResource(R.string.pair_wifi_24ghz))
         // Ticks first, then only what is needed now (like the Samsung/LG screens).
         Tile(Modifier.fillMaxWidth()) {
-            ChecklistRow(onWifi || found, stringResource(R.string.pair_live_wifi))
+            ChecklistRow(wifiReady, stringResource(R.string.pair_live_wifi))
             ChecklistRow(consoleKnown, stringResource(R.string.pair_live_found))
             ChecklistRow(pin != null, stringResource(R.string.pair_live_code))
         }
+        if (wifiHint != WifiHint.Hint.NONE) NoteTile(stringResource(R.string.pair_no_wifi_hint))
         Text(
             stringResource(when (next) {
                 PairNext.WIFI -> R.string.pair_now_wifi

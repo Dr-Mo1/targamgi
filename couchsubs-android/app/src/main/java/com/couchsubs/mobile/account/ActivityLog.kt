@@ -8,10 +8,13 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import com.couchsubs.mobile.BuildConfig
 import com.couchsubs.mobile.core.Log
+import com.couchsubs.mobile.remoteplay.ConsoleDiscovery
 import com.couchsubs.mobile.remoteplay.DisconnectKind
 import com.couchsubs.mobile.translation.Http
 import com.couchsubs.mobile.translation.TargamgiGate
@@ -54,13 +57,16 @@ data class ActivityEvent(
             return ActivityEvent(type, at, data)
         }
 
-        private fun mapToJson(map: Map<String, Any?>): JSONObject {
+        internal fun mapToJson(map: Map<*, *>): JSONObject {
             val obj = JSONObject()
             for ((k, v) in map) {
+                val key = k as? String ?: continue
                 when (v) {
                     null -> Unit
-                    is Boolean, is Int, is Long, is Double, is String -> obj.put(k, v)
-                    else -> obj.put(k, v.toString())
+                    is Boolean, is Int, is Long, is Double, is Float, is String -> obj.put(key, v)
+                    is Map<*, *> -> obj.put(key, mapToJson(v))
+                    is JSONObject -> obj.put(key, v)
+                    else -> obj.put(key, v.toString())
                 }
             }
             return obj
@@ -71,7 +77,10 @@ data class ActivityEvent(
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                if (!obj.isNull(key)) map[key] = obj.opt(key)
+                if (!obj.isNull(key)) {
+                    val value = obj.opt(key)
+                    map[key] = if (value is JSONObject) jsonToMap(value) else value
+                }
             }
             return map
         }
@@ -153,11 +162,7 @@ object ActivityRules {
     }
 
     private fun serializedSize(data: Map<String, Any?>): Int {
-        val obj = JSONObject()
-        for ((k, v) in data) {
-            if (v != null) obj.put(k, v)
-        }
-        val text = obj.toString()
+        val text = ActivityEvent.mapToJson(data).toString()
         return maxOf(text.length, text.toByteArray(Charsets.UTF_8).size)
     }
 }
@@ -355,6 +360,7 @@ object ActivityLog {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var client: ActivityClient
+    @Volatile private var appContext: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "SubTv activity").apply { isDaemon = true } }
     private val startedActivities = AtomicInteger(0)
@@ -368,6 +374,7 @@ object ActivityLog {
 
     fun init(app: Application) {
         if (::client.isInitialized) return
+        appContext = app.applicationContext
         prefs = app.getSharedPreferences("subtv_account", Context.MODE_PRIVATE)
         privacyAcceptedFlow.value = prefs.getBoolean(PREF_PRIVACY_ACCEPTED, false)
         val info = ActivityDeviceInfo(
@@ -483,11 +490,56 @@ object ActivityLog {
         record("translate_stop", data)
     }
 
+    private fun currentNet(targetHost: String? = null, includeSameSubnet: Boolean = false): Map<String, Any?>? {
+        val context = appContext ?: return null
+        return runCatching {
+            val connectivity = context.getSystemService(ConnectivityManager::class.java)
+            val caps = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+            val activeWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val activeCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            val activeEthernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+            val activeVpn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            val wifiIp = ConsoleDiscovery.localIPv4()
+            val freqMhz = if (activeWifi || wifiIp != null) com.couchsubs.mobile.ui.wifiFrequencyMhz(context) else null
+            SetupTelemetry.netData(
+                activeWifi = activeWifi,
+                activeCellular = activeCellular,
+                activeEthernet = activeEthernet,
+                activeVpn = activeVpn,
+                wifiIpv4 = wifiIp,
+                wifiFrequencyMhz = freqMhz,
+                targetHost = targetHost,
+                includeSameSubnet = includeSameSubnet,
+            )
+        }.getOrNull()
+    }
+
+    private fun recordWithNet(
+        type: String,
+        targetHost: String? = null,
+        includeSameSubnet: Boolean = false,
+        build: (Map<String, Any?>?) -> Map<String, Any?>,
+    ) {
+        if (!::client.isInitialized) return
+        val at = Instant.now().toString()
+        runCatching {
+            writer.execute {
+                runCatching {
+                    val net = currentNet(targetHost, includeSameSubnet)
+                    client.queue.enqueue(ActivityEvent(type, at, build(net)))
+                }
+            }
+        }
+    }
+
     fun heartbeat(style: String, game: String?) {
-        val data = LinkedHashMap<String, Any?>()
-        data["style"] = style
-        if (!game.isNullOrBlank()) data["game"] = game.take(128)
-        record("heartbeat", data)
+        recordWithNet("heartbeat") { net ->
+            val data = LinkedHashMap<String, Any?>()
+            data["style"] = style
+            if (!game.isNullOrBlank()) data["game"] = game.take(128)
+            if (net != null) data["net"] = net
+            data
+        }
     }
 
     fun ps5Connect() = record("ps5_connect")
@@ -497,18 +549,31 @@ object ActivityLog {
         record("ps5_disconnect", data)
     }
 
-    fun ps5Error(code: String) = record("ps5_error", mapOf("code" to code.take(64)))
+    fun ps5Error(code: String, targetHost: String? = null) {
+        recordWithNet("ps5_error", targetHost = targetHost, includeSameSubnet = true) { net ->
+            val data = LinkedHashMap<String, Any?>()
+            data["code"] = code.take(64)
+            if (net != null) data["net"] = net
+            data
+        }
+    }
 
     fun psnResult(ok: Boolean, mode: String, reason: String) =
         record("psn_result", SetupTelemetry.psnResultData(ok, mode, reason))
 
     fun psnSkip() = record("psn_skip")
 
-    fun pairResult(ok: Boolean, reason: String) =
-        record("pair_result", SetupTelemetry.pairResultData(ok, reason))
+    fun pairResult(ok: Boolean, reason: String, targetHost: String? = null, detail: String? = null) {
+        recordWithNet("pair_result", targetHost = targetHost, includeSameSubnet = true) { net ->
+            SetupTelemetry.pairResultData(ok, reason, detail, net)
+        }
+    }
 
-    fun tvInstallResult(brand: String, ok: Boolean, reason: String) =
-        record("tv_install_result", SetupTelemetry.tvInstallResultData(brand, ok, reason))
+    fun tvInstallResult(brand: String, ok: Boolean, reason: String) {
+        recordWithNet("tv_install_result") { net ->
+            SetupTelemetry.tvInstallResultData(brand, ok, reason, net)
+        }
+    }
 
     fun settingChange(key: String, value: String) {
         if (key !in ActivityRules.ALLOWED_SETTING_KEYS) return

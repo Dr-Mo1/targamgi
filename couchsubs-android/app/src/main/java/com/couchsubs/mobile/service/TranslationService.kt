@@ -9,6 +9,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -56,6 +60,7 @@ import com.couchsubs.mobile.remoteplay.NativeBridge
 import com.couchsubs.mobile.remoteplay.SampleFrameSource
 import com.couchsubs.mobile.remoteplay.SessionState
 import com.couchsubs.mobile.remoteplay.StreamSession
+import com.couchsubs.mobile.remoteplay.WifiHint
 import com.couchsubs.mobile.settings.AppSettings
 import com.couchsubs.mobile.settings.EngineChoice
 import com.couchsubs.mobile.settings.SubtitleTarget
@@ -96,6 +101,8 @@ class TranslationService : Service() {
         private const val MAX_READS_PER_SECOND = 5
         /** PS5'e çalışan oyunun sorulma aralığı (ortak havuz). */
         private const val GAME_PROBE_MS = 2 * 60 * 1000L
+        /** Delay after Wi-Fi changes or returns before reconnecting PS5 and TV so routing/DHCP settles. */
+        private const val WIFI_RECONNECT_DELAY_MS = 3_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TranslationService::class.java))
@@ -385,9 +392,14 @@ class TranslationService : Service() {
     }
 
     @Volatile private var subtitlePort = 8787
+    @Volatile private var tvLaunchGeneration = 0
+    @Volatile private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var pendingWifiReconnect: java.util.concurrent.ScheduledFuture<*>? = null
+
     private fun launchTv(key: String) {
         if (!settings.target.showsOnTv) return
-        val active = { !destroyed && server?.accessKey == key }
+        val generation = synchronized(lifecycle) { ++tvLaunchGeneration }
+        val active = { !destroyed && server?.accessKey == key && tvLaunchGeneration == generation }
         val connected = { (server?.connectedClients ?: 0) > 0 }
         com.couchsubs.mobile.tv.TvOpenRetry.clear()
         // Açma denemesinin sonucu ana ekrana gider (TV uygulaması bağlı değilken nedeni söylenir).
@@ -411,18 +423,24 @@ class TranslationService : Service() {
                     log = com.couchsubs.mobile.tv.samsung.InstallLog(java.io.File(filesDir, "tvinstall.log")),
                 ).openApp()
         }
-        Thread({ runCatching {
-            com.couchsubs.mobile.tv.TvSessionLauncher.launch(settings, subtitlePort, key,
-                adbKeyFile = java.io.File(noBackupFilesDir, "adb/adbkey"), connected = connected,
-                log = { Log.i(TAG, it) }, onOpenResult = report, openWithSdb = openWithSdb, active = active)
+        Thread({
+            runCatching {
+                com.couchsubs.mobile.tv.TvSessionLauncher.launch(settings, subtitlePort, key,
+                    adbKeyFile = java.io.File(noBackupFilesDir, "adb/adbkey"), connected = connected,
+                    log = { Log.i(TAG, it) }, onOpenResult = report, openWithSdb = openWithSdb, active = active)
+            }
             // LG: PS tuşu TV'yi PS5'in girişine geçirince uygulama geri getirilir (Windows/Mac/iPhone bekçisiyle aynı).
-            com.couchsubs.mobile.tv.TvSessionLauncher.keepLgOpen(settings, subtitlePort, key, consolePort = { server?.consolePort },
-                log = { Log.i(TAG, it) }, onOpenResult = report) { active() && settings.target.showsOnTv }
+            runCatching {
+                com.couchsubs.mobile.tv.TvSessionLauncher.keepLgOpen(settings, subtitlePort, key, consolePort = { server?.consolePort },
+                    log = { Log.i(TAG, it) }, onOpenResult = report) { active() && settings.target.showsOnTv }
+            }
             // Samsung: TV uygulaması bağlı değilken arada bir (ya da "Otomatik açmayı dene"de hemen) yeniden açılır.
-            com.couchsubs.mobile.tv.TvSessionLauncher.keepSamsungOpen(settings, subtitlePort, key, connected = connected,
-                log = { Log.i(TAG, it) }, onOpenResult = report, openWithSdb = openWithSdb,
-                lastResult = { LiveState.status.value.tvOpenProblem }, active = { active() && settings.target.showsOnTv })
-        } }, "CouchSubs TV launch").apply { isDaemon = true }.start()
+            runCatching {
+                com.couchsubs.mobile.tv.TvSessionLauncher.keepSamsungOpen(settings, subtitlePort, key, connected = connected,
+                    log = { Log.i(TAG, it) }, onOpenResult = report, openWithSdb = openWithSdb,
+                    lastResult = { LiveState.status.value.tvOpenProblem }, active = { active() && settings.target.showsOnTv })
+            }
+        }, "CouchSubs TV launch").apply { isDaemon = true }.start()
     }
     private lateinit var settings: AppSettings
     @Volatile private var session: FrameSource? = null
@@ -1022,7 +1040,7 @@ class TranslationService : Service() {
                 } else if (state is SessionState.Disconnected) {
                     val code = ActivityRules.safePs5ErrorCode(state.kind, state.detail)
                     if (wasStreaming) ActivityLog.ps5Disconnect(code)
-                    if (state.kind != DisconnectKind.STOPPED) ActivityLog.ps5Error(code)
+                    if (state.kind != DisconnectKind.STOPPED) ActivityLog.ps5Error(code, settings.console?.host ?: console?.host)
                 }
             }
             if (!demo && state is SessionState.Disconnected && state.kind != DisconnectKind.STOPPED) {
@@ -1103,6 +1121,7 @@ class TranslationService : Service() {
             Backend.breadcrumb(if (xboxConsole != null) "çeviri: Xbox oturumu açılıyor" else "çeviri: PS5 oturumu açılıyor")
             source.start()
         }
+        registerWifiCallback()
         markReconnectStart()
         background.scheduleWithFixedDelay({
             // Kare sayacıyla "oyunun kendi altyazısını açın" ipucu da güncellenir (SubtitleOffTip; GitHub #503, #566).
@@ -1666,7 +1685,11 @@ class TranslationService : Service() {
         SessionState.Streaming -> getString(R.string.phase_streaming)
         is SessionState.Disconnected -> when (state.kind) {
             DisconnectKind.IN_USE -> getString(R.string.phase_in_use)
-            DisconnectKind.NOT_FOUND -> state.detail?.let { getString(R.string.phase_not_found_host, it) } ?: getString(R.string.phase_not_found)
+            DisconnectKind.NOT_FOUND -> if (WifiHint.useNoWifiStatus(state.kind, ConsoleDiscovery.localIPv4() != null)) {
+                getString(R.string.phase_not_on_wifi)
+            } else {
+                state.detail?.let { getString(R.string.phase_not_found_host, it) } ?: getString(R.string.phase_not_found)
+            }
             DisconnectKind.NETWORK -> getString(R.string.phase_network)
             DisconnectKind.REGISTRATION_INVALID -> getString(R.string.phase_registration_invalid)
             // Eskiden "Bağlantı koptu, yeniden bağlanılıyor…" görünüyordu, neden anlaşılmıyordu (GitHub #33, #202).
@@ -1728,10 +1751,77 @@ class TranslationService : Service() {
         LiveState.update { it.copy(notLiveSince = now, gaveUp = false) }
     }
 
+    private fun registerWifiCallback() {
+        if (demo || destroyed) return
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        val hadWifi = runCatching {
+            connectivity.allNetworks.any { network ->
+                connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        }.getOrDefault(false)
+        val tracker = WifiChangeTracker(hadWifiAtStart = hadWifi)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (destroyed) return
+                if (tracker.onAvailable(network.networkHandle)) {
+                    scheduleWifiReconnect()
+                }
+            }
+
+            override fun onLost(network: Network) {
+                tracker.onLost(network.networkHandle)
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        try {
+            connectivity.registerNetworkCallback(request, callback)
+            synchronized(lifecycle) {
+                if (destroyed) {
+                    runCatching { connectivity.unregisterNetworkCallback(callback) }
+                } else {
+                    wifiCallback = callback
+                }
+            }
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Wi-Fi callback registration failed", error)
+        }
+    }
+
+    private fun unregisterWifiCallback() {
+        val callback = synchronized(lifecycle) {
+            val existing = wifiCallback
+            wifiCallback = null
+            existing
+        }
+        pendingWifiReconnect?.cancel(false)
+        pendingWifiReconnect = null
+        if (callback != null) {
+            runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    private fun scheduleWifiReconnect() {
+        synchronized(lifecycle) {
+            if (destroyed) return
+            pendingWifiReconnect?.cancel(false)
+            pendingWifiReconnect = runCatching {
+                background.schedule({
+                    if (!destroyed) {
+                        Log.i(TAG, "Wi-Fi changed or returned: reconnecting session and TV")
+                        Backend.breadcrumb("çeviri: Wi-Fi değişti, yeniden bağlanılıyor")
+                        reconnect()
+                    }
+                }, WIFI_RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS)
+            }.getOrNull()
+        }
+    }
+
     /** [reconnect]: arka plan iş parçacığında. */
     private fun reconnectSession() {
         val factory = sourceFactory ?: return
-        synchronized(lifecycle) {
+        val key = synchronized(lifecycle) {
             if (destroyed || session == null) return
             val text = "çeviri: kullanıcı yeniden bağlandı (son durum: ${LiveState.status.value.phase})"
             Log.i(TAG, text)
@@ -1740,10 +1830,17 @@ class TranslationService : Service() {
             val source = factory()
             session = source
             source.start()
+            server?.accessKey
         }
         markReconnectStart()
         pipeline?.reset()
         server?.clear()
+        // Only a TV that is not listening is re-opened (new phone address after a Wi-Fi change); a TV that still shows
+        // subtitles is left alone, so «إعادة الاتصال» for the PS5 does not reload the TV app mid-game.
+        if (key != null && settings.target.showsOnTv && (server?.connectedClients ?: 0) == 0) {
+            LiveState.update { it.copy(tvOpenProblem = null) }
+            launchTv(key)
+        }
     }
 
     private fun releaseParts() = synchronized(lifecycle) {
@@ -1784,6 +1881,7 @@ class TranslationService : Service() {
 
     override fun onDestroy() {
         synchronized(lifecycle) { destroyed = true }
+        unregisterWifiCallback()
         Services.onLocalPacksChanged = null
         Services.dubberIfCreated?.stop()
         Services.dubberIfCreated?.server = null

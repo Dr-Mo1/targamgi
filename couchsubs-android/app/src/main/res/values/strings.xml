@@ -30,6 +30,7 @@
     <string name="phase_console_rp_crashed">تعطّل التشغيل عن بُعد على بلايستيشن 5. أوقف الجهاز بالكامل ثم شغّله وأعد الاتصال.</string>
     <string name="phase_no_picture">تحقق من تشغيل الجهاز وتفعيل التشغيل عن بُعد ثم ابدأ الترجمة مجددًا.</string>
     <string name="phase_not_found">تأكد أن بلايستيشن 5 يعمل (وليس في وضع الراحة)، وأنه على شبكة واي فاي نفسها التي يتصل بها هاتفك، وأن «التشغيل عن بُعد» مفعّل في إعداداته.</string>
+    <string name="phase_not_on_wifi">هاتفك غير متصل بشبكة الواي فاي الآن، لذلك لا يصل إلى بلايستيشن 5. أوقف بيانات الجوال، وتأكد من اتصال الواي فاي.</string>
     <string name="phase_asleep">لم يستيقظ بلايستيشن 5 من وضع الراحة.</string>
     <string name="phase_passcode">أدخل رمز دخول الحساب الثانوي في الإعدادات أو عطّله على الجهاز.</string>
     <string name="phase_passcode_incorrect">صحّح رمز دخول الحساب الثانوي في الإعدادات أو عطّله على الجهاز.</string>
@@ -1087,6 +1088,7 @@
     <string name="first_tv_title">على التلفزيون أيضًا</string>
     <string name="first_tv_note">يحتاج إعدادًا لمرة واحدة على التلفزيون</string>
     <string name="pair_wifi_24ghz">هاتفك متصل بشبكة 2.4 جيجاهرتز، وقد تتأخر الترجمة. إن كانت في منزلك شبكة 5 جيجاهرتز فاتصل بها.</string>
+    <string name="pair_no_wifi_hint">هاتفك غير متصل بشبكة الواي فاي الآن، لذلك لا يصل إلى بلايستيشن 5. أوقف بيانات الجوال، وتأكد من اتصال الواي فاي، ثم اضغط «ربط».</string>
     <string name="help_button">أحتاج مساعدة</string>
     <string name="help_message">مرحبًا، أحتاج مساعدة في إعداد ترجمجي.</string>
     <string name="help_step_pair">الخطوة: ربط البلايستيشن</string>
