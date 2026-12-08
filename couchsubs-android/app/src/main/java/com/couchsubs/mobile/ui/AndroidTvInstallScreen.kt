@@ -84,7 +84,7 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
     LaunchedEffect(Unit) {
         val found = withContext(Dispatchers.IO) { findAndroidTvs(phoneIp) }
         candidates = found
-        if (address.isEmpty()) {
+        if (address.isBlank() || TvAddress.isPhoneAddress(address, phoneIp)) {
             // 5555'i açık TV yoksa ağda bulunan ilk TV seçilir ve kablosuz hata ayıklama sekmesi açılır (GitHub #478).
             (found.firstOrNull { it.legacyAdbReachable } ?: found.firstOrNull())?.let {
                 address = it.host
@@ -154,10 +154,42 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
     // "TV uygulamasını güncelle"den gelindiyse kurulum hemen başlar (kullanıcı ana ekranda onayladı).
     LaunchedEffect(preset) { if (preset != null && state is AndroidState.Idle && address.isNotBlank()) install() }
 
+    val parsedHost = AndroidTvInstaller.parseAddress(address)?.first
+    val matchedCandidate = candidates?.firstOrNull { it.host == parsedHost }
+    val tvKnown = parsedHost != null
+    val debugOn = matchedCandidate?.legacyAdbReachable == true
+    val portGiven = (AndroidTvInstaller.parseAddress(address, 0)?.second ?: 0) > 0
+    val pairReady = pairCode.length == 6 && (AndroidTvInstaller.parseAddress(pairAddress, 0)?.second ?: 0) > 0
+    val installHint = AndroidTvInstallHint.of(
+        address = address,
+        phoneIp = phoneIp,
+        wireless = wireless,
+        tvFoundOnNetwork = matchedCandidate != null,
+        debugOn = debugOn,
+        portGiven = portGiven,
+    )
+
     ScreenScaffold(top = { TopBar(onBack = onBack) }, bottom = {
         if (state is AndroidState.Done) PrimaryButton(stringResource(R.string.tvinstall_go_home), onClick = onDone)
-        else PrimaryButton(stringResource(if (state is AndroidState.Failed) R.string.tvinstall_retry else R.string.tvinstall_button),
-            enabled = !working && address.isNotBlank() && !TvAddress.isPhoneAddress(address, phoneIp)) { install() }
+        else Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair)) {
+            PrimaryButton(stringResource(if (state is AndroidState.Failed) R.string.tvinstall_retry else R.string.tvinstall_button),
+                enabled = !working && address.isNotBlank() && !TvAddress.isPhoneAddress(address, phoneIp)) { install() }
+            if (!working) {
+                val hintText = when (installHint) {
+                    AndroidTvInstallHint.PHONE_ADDRESS -> stringResource(R.string.tvinstall_android_disabled_phone)
+                    AndroidTvInstallHint.EMPTY_ADDRESS -> stringResource(R.string.tvinstall_android_disabled_empty)
+                    AndroidTvInstallHint.DEBUG_OFF_SUGGEST_WIRELESS -> stringResource(R.string.tvinstall_android_disabled_debug)
+                    AndroidTvInstallHint.WIRELESS_PORT_MISSING -> stringResource(R.string.tvinstall_android_disabled_wireless_port)
+                    AndroidTvInstallHint.NONE -> null
+                }
+                val hintColor = when (installHint) {
+                    AndroidTvInstallHint.PHONE_ADDRESS -> Tokens.Color.danger
+                    AndroidTvInstallHint.DEBUG_OFF_SUGGEST_WIRELESS, AndroidTvInstallHint.WIRELESS_PORT_MISSING -> Tokens.Color.warning
+                    else -> Tokens.Color.secondary
+                }
+                hintText?.let { Text(it, style = Tokens.Type.caption, color = hintColor) }
+            }
+        }
     }) {
         Heading(stringResource(R.string.tvinstall_title), stringResource(R.string.tvinstall_android_body))
         if (!working) brandPicker()
@@ -209,10 +241,6 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
 
         // Ticks first, then only the step for the first missing tick (like Samsung/LG; all steps at once was a wall of text).
         if (!working && state !is AndroidState.Done) {
-            val tvKnown = AndroidTvInstaller.parseAddress(address) != null
-            val debugOn = candidates?.firstOrNull { it.host == AndroidTvInstaller.parseAddress(address)?.first }?.legacyAdbReachable == true
-            val portGiven = (AndroidTvInstaller.parseAddress(address, 0)?.second ?: 0) > 0
-            val pairReady = pairCode.length == 6 && (AndroidTvInstaller.parseAddress(pairAddress, 0)?.second ?: 0) > 0
             val next = AndroidTvNext.of(tvKnown, wireless, debugOn, portGiven, pairReady)
             Tile(Modifier.fillMaxWidth()) {
                 ChecklistRow(tvKnown, stringResource(R.string.tvinstall_android_live_tv))
@@ -232,6 +260,10 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                 }
                 // The step strings are numbered for the old all-at-once list; one at a time they read better without the number.
                 steps.forEach { Text(stringResource(it).replace(Regex("^\\d+\\.\\s*"), ""), style = Tokens.Type.body, color = Tokens.Color.text) }
+                if (next == AndroidTvNext.DEBUG) {
+                    Text(stringResource(R.string.tvinstall_android_disabled_debug), style = Tokens.Type.caption, color = Tokens.Color.warning)
+                    SecondaryButton(stringResource(R.string.tvinstall_android_try_wireless), Modifier.fillMaxWidth()) { switchToWireless() }
+                }
             }
         }
 
@@ -326,6 +358,32 @@ internal enum class AndroidTvNext {
             wireless && !pairReady -> WIRELESS_PAIR
             !wireless && !debugOn -> DEBUG
             else -> INSTALL
+        }
+    }
+}
+
+/** One-line reason shown directly beneath the Android TV Install & Open button so the user always knows what is missing. */
+internal enum class AndroidTvInstallHint {
+    NONE,
+    PHONE_ADDRESS,
+    EMPTY_ADDRESS,
+    DEBUG_OFF_SUGGEST_WIRELESS,
+    WIRELESS_PORT_MISSING;
+
+    companion object {
+        fun of(
+            address: String,
+            phoneIp: String?,
+            wireless: Boolean,
+            tvFoundOnNetwork: Boolean,
+            debugOn: Boolean,
+            portGiven: Boolean,
+        ): AndroidTvInstallHint = when {
+            TvAddress.isPhoneAddress(address, phoneIp) -> PHONE_ADDRESS
+            address.isBlank() -> EMPTY_ADDRESS
+            wireless && !portGiven -> WIRELESS_PORT_MISSING
+            !wireless && tvFoundOnNetwork && !debugOn -> DEBUG_OFF_SUGGEST_WIRELESS
+            else -> NONE
         }
     }
 }

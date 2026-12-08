@@ -22,6 +22,12 @@ object TvRemoteControl {
     const val SCALE_MAX = 160
     const val SCALE_DEFAULT = 100
 
+    /** Subtitle box background darkness in percent (`0..100`, default `90`, button step `10`). */
+    const val BACKGROUND_STEP = 10
+    const val BACKGROUND_MIN = 0
+    const val BACKGROUND_MAX = 100
+    const val BACKGROUND_DEFAULT = 90
+
     /** Hold-to-repeat timing: 170 ms interval (~5.9/s, <= 6/s) so slow TVs are not flooded with `applyStyle`. */
     const val REPEAT_INITIAL_DELAY_MS = 350L
     const val REPEAT_INTERVAL_MS = 170L
@@ -51,6 +57,10 @@ object TvRemoteControl {
     fun clampScale(percent: Int): Int = percent.coerceIn(SCALE_MIN, SCALE_MAX)
 
     fun stepScale(current: Int, steps: Int): Int = clampScale(current + steps * SCALE_STEP)
+
+    fun clampBackground(percent: Int): Int = percent.coerceIn(BACKGROUND_MIN, BACKGROUND_MAX)
+
+    fun stepBackground(current: Int, steps: Int): Int = clampBackground(current + steps * BACKGROUND_STEP)
 
     /** Up/down position arrows only take effect on the TV when placement is [SubtitlePlacement.FIXED]. */
     fun canMovePosition(placement: SubtitlePlacement): Boolean = placement == SubtitlePlacement.FIXED

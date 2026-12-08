@@ -504,6 +504,11 @@ class AppSettings(context: Context) : AreaStore {
         get() = enumOr(prefs.getString("tvBackgroundShape", null), com.couchsubs.mobile.core.SubtitleBackgroundShape.FIT)
         set(value) = prefs.edit().putString("tvBackgroundShape", value.name).apply()
 
+    /** Bold subtitle text on the TV (default false). */
+    var tvBold: Boolean
+        get() = prefs.getBoolean("tvBold", false)
+        set(value) = prefs.edit().putBoolean("tvBold", value).apply()
+
     /** Hızlı konuşmada önceki satırları üstte tut: varsayılan açık (Windows, Mac ve iPhone ile aynı). */
     var stackPrevious: Boolean
         get() = prefs.getBoolean("stackPrevious", true)
@@ -549,7 +554,8 @@ class AppSettings(context: Context) : AreaStore {
      */
     val style: SubtitleStyle
         get() = SubtitleStyle(fontSize = scaledFontSize(tvFontSize, subtitleScale), placement = tvPlacement,
-            bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape, textColor = textColor, stackPrevious = stackPrevious,
+            bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape,
+            bold = tvBold, textColor = textColor, stackPrevious = stackPrevious,
             displayMode = tvDisplayMode)
 
     /** Altyazının arandığı bölge (Ayarlar › Altyazı alanı; iPhone ile aynı hazır seçimler ve Özel). */
@@ -648,7 +654,7 @@ class AppSettings(context: Context) : AreaStore {
     fun onStyleChanged(action: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "subtitleScale" || key == "textColor" || key == "tvFontSize" ||
-                key == "tvBackground" || key == "tvBackgroundShape" || key == "stackPrevious" || key == "tvDisplayMode" ||
+                key == "tvBackground" || key == "tvBackgroundShape" || key == "tvBold" || key == "stackPrevious" || key == "tvDisplayMode" ||
                 key == "tvPlacement" || key == "tvBottomPercent") action()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)

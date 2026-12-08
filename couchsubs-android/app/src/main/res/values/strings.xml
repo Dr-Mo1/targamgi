@@ -566,6 +566,10 @@
     <string name="tvinstall_android_err_unreachable">لم يستجب التلفزيون. تحقق من الشبكة وتفعيل التصحيح. منفذ التصحيح اللاسلكي قد يتغيّر؛ أدخل المنفذ الحالي.</string>
     <string name="tvinstall_android_try_wireless">تجربة التصحيح اللاسلكي</string>
     <string name="tvinstall_android_err_legacy_closed">المنفذ 5555 مغلق. فعّل التصحيح اللاسلكي من خيارات المطوّر على التلفزيون، ثم اضغط الزر أدناه.</string>
+    <string name="tvinstall_android_disabled_phone">أدخل عنوان التلفزيون، لا عنوان الهاتف.</string>
+    <string name="tvinstall_android_disabled_empty">أدخل عنوان التلفزيون أو اختره من القائمة أعلاه.</string>
+    <string name="tvinstall_android_disabled_debug">فعّل تصحيح الأخطاء على التلفزيون أولًا؛ وإذا بقي المنفذ 5555 مغلقًا بعد تفعيله، جرّب «تصحيح الأخطاء اللاسلكي».</string>
+    <string name="tvinstall_android_disabled_wireless_port">أدخل عنوان التلفزيون والمنفذ من شاشة «تصحيح الأخطاء اللاسلكي» أولًا.</string>
     <string name="tvinstall_android_err_not_approved">لم يُسمح بتصحيح الأخطاء. أعد المحاولة ووافق على التلفزيون.</string>
     <string name="tvinstall_android_err_not_paired">اربط الهاتف أولًا من نافذة الربط برمز على التلفزيون، وأدخل العنوان والمنفذ والرمز الظاهرين فيها.</string>
     <string name="tvinstall_android_err_pairing">تعذّر الربط. افتح نافذة رمز جديدة، وأدخل الرمز والمنفذ الجديدين.</string>
@@ -1135,6 +1139,13 @@
     <string name="remote_size_smaller">تصغير</string>
     <string name="remote_size_larger">تكبير</string>
     <string name="remote_reset_size" formatted="false">إعادة الحجم الافتراضي (100%)</string>
+    <string name="remote_background_lighter">أخفّ</string>
+    <string name="remote_background_darker">أغمق</string>
+    <string name="remote_reset_background" formatted="false">إعادة التعتيم الافتراضي (90%)</string>
+    <string name="remote_background_note">كلما زاد التعتيم غطّى المربع النص الإنجليزي خلف الترجمة بوضوح أكبر.</string>
+    <string name="remote_look_section">لون الخط وسُمكه</string>
+    <string name="remote_text_color">لون الخط</string>
+    <string name="remote_bold">خط عريض</string>
     <string name="remote_test_section">اختبار ومعاينة على التلفزيون</string>
     <string name="remote_test_button">نص تجريبي</string>
     <string name="remote_preview_start">معاينة مستمرة</string>

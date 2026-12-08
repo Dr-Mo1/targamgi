@@ -63,4 +63,15 @@ class TvRemoteControlTest {
         assertEquals(0, TvRemoteControl.nextPreviewIndex(count - 1, count))
         assertEquals(0, TvRemoteControl.nextPreviewIndex(0, 0))
     }
+
+    @Test
+    fun backgroundDarknessStepsAndClampsBetweenZeroAndHundred() {
+        assertEquals(90, TvRemoteControl.BACKGROUND_DEFAULT)
+        assertEquals(100, TvRemoteControl.stepBackground(90, +1))
+        assertEquals(100, TvRemoteControl.stepBackground(100, +1))
+        assertEquals(80, TvRemoteControl.stepBackground(90, -1))
+        assertEquals(0, TvRemoteControl.stepBackground(5, -1))
+        assertEquals(0, TvRemoteControl.clampBackground(-10))
+        assertEquals(100, TvRemoteControl.clampBackground(150))
+    }
 }

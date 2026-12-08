@@ -561,6 +561,10 @@
     <string name="tvinstall_android_err_unreachable">The TV did not respond. Make sure the TV is on and on the same Wi-Fi as this phone, and that debugging is on in its developer options. With wireless debugging the port changes every time; type the one on the screen.</string>
     <string name="tvinstall_android_try_wireless">Try with wireless debugging</string>
     <string name="tvinstall_android_err_legacy_closed">The TV did not answer on the USB/network debugging port (5555). Newer Android TV and Google TV models keep this port closed. On the TV, turn on Developer options › Wireless debugging, then tap the button below.</string>
+    <string name="tvinstall_android_disabled_phone">Enter the TV address, not the phone address.</string>
+    <string name="tvinstall_android_disabled_empty">Enter the TV address or pick it from the list above.</string>
+    <string name="tvinstall_android_disabled_debug">Turn on debugging on the TV first; if port 5555 stays closed after turning it on, try Wireless debugging.</string>
+    <string name="tvinstall_android_disabled_wireless_port">Enter the TV IP and port shown in the Wireless debugging screen first.</string>
     <string name="tvinstall_android_err_not_approved">Debugging was not allowed on the TV. Try again and choose Allow on the TV.</string>
     <string name="tvinstall_android_err_not_paired">The TV does not know this phone. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again.</string>
     <string name="tvinstall_android_err_pairing">Pairing failed: the code is wrong or the pairing window on the TV closed. Open the window again, type the new code and port and try again.</string>
@@ -1121,6 +1125,13 @@
     <string name="remote_size_smaller">Smaller</string>
     <string name="remote_size_larger">Larger</string>
     <string name="remote_reset_size" formatted="false">Reset size (100%)</string>
+    <string name="remote_background_lighter">Lighter</string>
+    <string name="remote_background_darker">Darker</string>
+    <string name="remote_reset_background" formatted="false">Reset darkness (90%)</string>
+    <string name="remote_background_note">Higher darkness makes the box hide the original English line more clearly.</string>
+    <string name="remote_look_section">Text color and weight</string>
+    <string name="remote_text_color">Text color</string>
+    <string name="remote_bold">Bold text</string>
     <string name="remote_test_section">Test and preview on TV</string>
     <string name="remote_test_button">Test subtitle</string>
     <string name="remote_preview_start">Continuous preview</string>

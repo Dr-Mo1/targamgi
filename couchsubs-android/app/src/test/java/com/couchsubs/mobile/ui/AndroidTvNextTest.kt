@@ -22,4 +22,32 @@ class AndroidTvNextTest {
         assertEquals(AndroidTvNext.WIRELESS_PAIR, next(wireless = true, port = true))
         assertEquals(AndroidTvNext.INSTALL, next(wireless = true, port = true, pair = true))
     }
+
+    @Test
+    fun installHintExplainsPhoneIpEmptyAddressClosedPortAndMissingWirelessPort() {
+        assertEquals(
+            AndroidTvInstallHint.PHONE_ADDRESS,
+            AndroidTvInstallHint.of("192.168.1.5", "192.168.1.5", wireless = false, tvFoundOnNetwork = true, debugOn = false, portGiven = false),
+        )
+        assertEquals(
+            AndroidTvInstallHint.EMPTY_ADDRESS,
+            AndroidTvInstallHint.of("", "192.168.1.5", wireless = false, tvFoundOnNetwork = false, debugOn = false, portGiven = false),
+        )
+        assertEquals(
+            AndroidTvInstallHint.DEBUG_OFF_SUGGEST_WIRELESS,
+            AndroidTvInstallHint.of("192.168.1.10", "192.168.1.5", wireless = false, tvFoundOnNetwork = true, debugOn = false, portGiven = false),
+        )
+        assertEquals(
+            AndroidTvInstallHint.WIRELESS_PORT_MISSING,
+            AndroidTvInstallHint.of("192.168.1.10", "192.168.1.5", wireless = true, tvFoundOnNetwork = true, debugOn = false, portGiven = false),
+        )
+        assertEquals(
+            AndroidTvInstallHint.NONE,
+            AndroidTvInstallHint.of("192.168.1.10", "192.168.1.5", wireless = false, tvFoundOnNetwork = true, debugOn = true, portGiven = false),
+        )
+        assertEquals(
+            AndroidTvInstallHint.NONE,
+            AndroidTvInstallHint.of("192.168.1.10:41235", "192.168.1.5", wireless = true, tvFoundOnNetwork = true, debugOn = false, portGiven = true),
+        )
+    }
 }

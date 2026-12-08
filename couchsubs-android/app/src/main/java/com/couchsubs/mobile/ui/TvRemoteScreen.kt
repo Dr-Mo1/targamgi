@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
 import com.couchsubs.mobile.core.SubtitlePlacement
+import com.couchsubs.mobile.core.SubtitleTextColor
 import com.couchsubs.mobile.service.LiveState
 import com.couchsubs.mobile.service.TranslationService
 import kotlinx.coroutines.delay
@@ -66,6 +69,9 @@ fun TvRemoteScreen(onBack: () -> Unit) {
     var placement by remember { mutableStateOf(settings.tvPlacement) }
     var bottomPercent by remember { mutableIntStateOf(TvRemoteControl.clampPosition(settings.tvBottomPercent)) }
     var scale by remember { mutableIntStateOf(TvRemoteControl.clampScale(settings.subtitleScale)) }
+    var background by remember { mutableIntStateOf(TvRemoteControl.clampBackground(settings.tvBackground)) }
+    var textColor by remember { mutableStateOf(settings.textColor) }
+    var bold by remember { mutableStateOf(settings.tvBold) }
     var previewing by remember { mutableStateOf(false) }
     var pendingFixedDelta by remember { mutableStateOf<Int?>(null) }
     var lastAutoSampleAt by remember { mutableLongStateOf(0L) }
@@ -131,6 +137,31 @@ fun TvRemoteScreen(onBack: () -> Unit) {
         scale = clamped
         settings.subtitleScale = clamped
         if (forcePush || !changed) TranslationService.pushStyle()
+        maybeShowIdleSample()
+    }
+
+    fun applyBackground(next: Int, forcePush: Boolean = false) {
+        val clamped = TvRemoteControl.clampBackground(next)
+        val changed = clamped != background || settings.tvBackground != clamped
+        background = clamped
+        settings.tvBackground = clamped
+        if (forcePush || !changed) TranslationService.pushStyle()
+        maybeShowIdleSample()
+    }
+
+    fun applyTextColor(next: SubtitleTextColor) {
+        val changed = next != textColor || settings.textColor != next
+        textColor = next
+        settings.textColor = next
+        if (!changed) TranslationService.pushStyle()
+        maybeShowIdleSample()
+    }
+
+    fun applyBold(next: Boolean) {
+        val changed = next != bold || settings.tvBold != next
+        bold = next
+        settings.tvBold = next
+        if (!changed) TranslationService.pushStyle()
         maybeShowIdleSample()
     }
 
@@ -226,6 +257,56 @@ fun TvRemoteScreen(onBack: () -> Unit) {
             }
             GhostButton(stringResource(R.string.remote_reset_size)) {
                 applyScale(TvRemoteControl.SCALE_DEFAULT, forcePush = true)
+            }
+        }
+
+        // Background darkness slider + -/+ buttons + reset
+        Tile(Modifier.fillMaxWidth()) {
+            SliderHeader(stringResource(R.string.settings_background), "%$background")
+            Slider(
+                value = background.toFloat(),
+                onValueChange = { applyBackground(Math.round(it)) },
+                valueRange = TvRemoteControl.BACKGROUND_MIN.toFloat()..TvRemoteControl.BACKGROUND_MAX.toFloat(),
+                steps = 19,
+                colors = couchSliderColors(),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
+                RepeatableRemoteButton(
+                    icon = CouchIcons.Minus,
+                    label = stringResource(R.string.remote_background_lighter),
+                    modifier = Modifier.weight(1f),
+                    enabled = background > TvRemoteControl.BACKGROUND_MIN,
+                    repeatable = true,
+                ) { applyBackground(TvRemoteControl.stepBackground(background, -1)) }
+                RepeatableRemoteButton(
+                    icon = CouchIcons.Plus,
+                    label = stringResource(R.string.remote_background_darker),
+                    modifier = Modifier.weight(1f),
+                    enabled = background < TvRemoteControl.BACKGROUND_MAX,
+                    repeatable = true,
+                ) { applyBackground(TvRemoteControl.stepBackground(background, +1)) }
+            }
+            GhostButton(stringResource(R.string.remote_reset_background)) {
+                applyBackground(TvRemoteControl.BACKGROUND_DEFAULT, forcePush = true)
+            }
+            Text(stringResource(R.string.remote_background_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+        }
+
+        // Text color chips + bold switch
+        Tile(Modifier.fillMaxWidth()) {
+            SectionTitle(stringResource(R.string.remote_look_section))
+            TileLabel(stringResource(R.string.remote_text_color))
+            val colors = SubtitleTextColor.entries
+            Segmented(
+                colors.map { option ->
+                    stringResource(if (option == SubtitleTextColor.YELLOW) R.string.settings_color_yellow else R.string.settings_color_white)
+                },
+                colors.indexOf(textColor).coerceAtLeast(0),
+            ) { index ->
+                applyTextColor(colors[index])
+            }
+            RowItem(stringResource(R.string.remote_bold)) {
+                Switch(checked = bold, onCheckedChange = { applyBold(it) })
             }
         }
 
