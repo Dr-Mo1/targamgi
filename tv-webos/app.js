@@ -2368,13 +2368,13 @@
   var DEMO_GAP_MS = 700;
   var DEMO_FAST_MS = 1000;
   var DEMO_LINES = [
-    { text: 'Buraya ayıracak vaktimiz yok.', next: DEMO_LINE_MS + DEMO_GAP_MS },
-    { text: 'MİRA: Kapı daha fazla dayanmayacak!', next: DEMO_LINE_MS + DEMO_GAP_MS },
-    { text: 'Yakın dur.', next: DEMO_FAST_MS },
-    { text: 'İlerideki yol tehlikeli.', next: DEMO_LINE_MS + DEMO_GAP_MS },
-    { text: 'Bekle! Sen de kimsin?', next: DEMO_FAST_MS },
-    { text: 'Silahını indir!', next: DEMO_LINE_MS + DEMO_GAP_MS },
-    { text: 'Bu iş henüz bitmedi.', next: DEMO_LINE_MS + DEMO_GAP_MS }
+    { text: 'ليس لدينا وقت لهذا.', next: DEMO_LINE_MS + DEMO_GAP_MS },
+    { text: 'ميرا: الباب لن يصمد أكثر!', next: DEMO_LINE_MS + DEMO_GAP_MS },
+    { text: 'ابقَ قريبًا.', next: DEMO_FAST_MS },
+    { text: 'الطريق أمامنا خطير.', next: DEMO_LINE_MS + DEMO_GAP_MS },
+    { text: 'انتظر! من أنت؟', next: DEMO_FAST_MS },
+    { text: 'أنزِل سلاحك!', next: DEMO_LINE_MS + DEMO_GAP_MS },
+    { text: 'لم ينتهِ الأمر بعد.', next: DEMO_LINE_MS + DEMO_GAP_MS }
   ];
   var demoTimer = null;
   var demoIndex = 0;
@@ -2649,7 +2649,7 @@
     if (sourceTipShown()) hideSourceTip();
     else if (noPictureShown()) return;
     else if (pairingFailed && server) connect(server);
-    else if ($('waiting').className !== 'hidden') startDemo();
+    else if ($('waiting').className !== 'hidden') return;
     else if (!demoRunning()) togglePanel();
   });
 
@@ -2691,7 +2691,7 @@
     } else if (code === KEY.OK && pairingFailed && server) {
       connect(server);
     } else if (code === KEY.OK && $('waiting').className !== 'hidden') {
-      startDemo();
+      // demo: blue key only
     } else if (code === KEY.OK && !demoRunning()) {
       togglePanel();
     } else if ((code === KEY.LEFT || code === KEY.RIGHT) && $('panel').className !== 'hidden') {

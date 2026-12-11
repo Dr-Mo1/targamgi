@@ -314,13 +314,34 @@ def rewriteTvIndex = { String original ->
     }
     rewritten
 }
+// 12-11 (DocMo's LG showed «Bu iş henüz bitmedi» over GTA 6): the upstream demo shows TURKISH lines and starts by itself
+// when OK/click lands on the waiting screen. Demo lines become Arabic and only the blue key starts the demo.
+def tvDemoArabic = [
+    'Buraya ayıracak vaktimiz yok.': 'ليس لدينا وقت لهذا.',
+    'MİRA: Kapı daha fazla dayanmayacak!': 'ميرا: الباب لن يصمد أكثر!',
+    'Yakın dur.': 'ابقَ قريبًا.',
+    'İlerideki yol tehlikeli.': 'الطريق أمامنا خطير.',
+    'Bekle! Sen de kimsin?': 'انتظر! من أنت؟',
+    'Silahını indir!': 'أنزِل سلاحك!',
+    'Bu iş henüz bitmedi.': 'لم ينتهِ الأمر بعد.',
+]
+def rewriteTvAppJs = { String js ->
+    if (!js.contains('DEMO_LINES')) return js
+    def out = js
+    tvDemoArabic.each { tr, ar -> out = out.replace("'" + tr + "'", "'" + ar + "'") }
+    out = out.replace('else if ($(\'waiting\').className !== \'hidden\') startDemo();', 'else if ($(\'waiting\').className !== \'hidden\') return;')
+    out = out.replaceAll(/(code === KEY\.OK && \$\('waiting'\)\.className !== 'hidden'\) \{\s*)startDemo\(\);/, '$1// demo: blue key only')
+    if (tvDemoArabic.keySet().any { out.contains(it) }) throw new GradleException('TV app.js: Turkish demo line left')
+    if (out.count('startDemo()') != 2) throw new GradleException("TV app.js: demo triggers not as expected (${out.count('startDemo()')})")
+    out
+}
 def rewriteLgPackage = { byte[] archive, String upstreamFileName ->
     def fileMatch = upstreamFileName =~ /^com\.couchsubs\.tv_(\d+\.\d+\.\d+)_all\.ipk$/
     if (!fileMatch.matches()) throw new GradleException("LG paket adı beklenmedik: ${upstreamFileName}")
     def upstreamVersion = fileMatch.group(1)
     def parts = upstreamVersion.tokenize('.')
-    // +2: 1.0.62 0.9.135'i (lang hatası) dağıttı; düzeltme ondan yeni olmalı ki telefon TV'yi güncellesin.
-    def newVersion = "${parts[0]}.${parts[1]}.${new BigInteger(parts[2]) + 2}"
+    // +3 (12-11: Arabic demo lines, 0.9.137); +2: 1.0.62 0.9.135'i (lang hatası) dağıttı; düzeltme ondan yeni olmalı ki telefon TV'yi güncellesin.
+    def newVersion = "${parts[0]}.${parts[1]}.${new BigInteger(parts[2]) + 3}"
 
     def arEntries = readArEntries(archive)
     def arOrder = arEntries.collect { it.entry.name }
@@ -359,6 +380,9 @@ def rewriteLgPackage = { byte[] archive, String upstreamFileName ->
     packageInfoItem.bytes = replaceJsonString(packageInfoText, 'version', newVersion).getBytes('UTF-8')
     i18nItem.bytes = tvI18nText.getBytes('UTF-8')
     indexItem.bytes = rewriteTvIndex(new String(indexItem.bytes, 'UTF-8')).getBytes('UTF-8')
+    def appJsItem = dataEntries.find { normalizedArchivePath(it.entry.name) == 'usr/palm/applications/com.couchsubs.tv/app.js' }
+    if (!appJsItem) throw new GradleException('LG paketinde app.js yok')
+    appJsItem.bytes = rewriteTvAppJs(new String(appJsItem.bytes, 'UTF-8')).getBytes('UTF-8')
     // Başlatıcı simgeleri ترجمجي logosu olur (tv-webos/icon.png 80px, largeIcon.png 130px). LG başlatıcısı simgeyi
     // dosya adıyla önbellekte tutar: sürüm artsa da eski kanepe kalır (DocMo'nun LG'sinde 12-06 denendi). Logo yeni adla
     // (targamgi-*.png) eklenir ve appinfo ona yönlenir; panel hâlâ icon.png kullandığı için o da logo olur.
@@ -444,7 +468,7 @@ tasks.register('testLgPackageRewrite') {
         ])
         def result = rewriteLgPackage(original, 'com.couchsubs.tv_0.9.134_all.ipk')
         def secondResult = rewriteLgPackage(original, 'com.couchsubs.tv_0.9.134_all.ipk')
-        if (result.version != '0.9.136' || result.fileName != 'com.couchsubs.tv_0.9.136_all.ipk')
+        if (result.version != '0.9.137' || result.fileName != 'com.couchsubs.tv_0.9.137_all.ipk')
             throw new GradleException("LG yeni sürüm/ad yanlış: ${result}")
         if (!java.util.Arrays.equals(result.bytes, secondResult.bytes))
             throw new GradleException('LG paket yeniden yazımı aynı girdide aynı baytları üretmedi')
@@ -458,9 +482,9 @@ tasks.register('testLgPackageRewrite') {
         def packageInfo = new groovy.json.JsonSlurper().parseText(new String(rewrittenData.find {
             normalizedArchivePath(it.entry.name).endsWith('/packageinfo.json')
         }.bytes, 'UTF-8'))
-        if (appInfo.id != 'com.couchsubs.tv' || appInfo.title != 'ترجمجي' || appInfo.version != '0.9.136')
+        if (appInfo.id != 'com.couchsubs.tv' || appInfo.title != 'ترجمجي' || appInfo.version != '0.9.137')
             throw new GradleException("LG appinfo yeniden yazımı yanlış: ${appInfo}")
-        if (packageInfo.id != 'com.couchsubs.tv' || packageInfo.version != '0.9.136')
+        if (packageInfo.id != 'com.couchsubs.tv' || packageInfo.version != '0.9.137')
             throw new GradleException("LG packageinfo yeniden yazımı yanlış: ${packageInfo}")
         def rewrittenFile = { String name -> rewrittenData.find {
             normalizedArchivePath(it.entry.name) == "usr/palm/applications/com.couchsubs.tv/${name}"
@@ -480,9 +504,9 @@ tasks.register('testLgPackageRewrite') {
         if (!java.util.Arrays.equals(originalApp, rewrittenFile('app.js')))
             throw new GradleException('LG app.js/protokol dizgileri değişti')
         def rewrittenControl = new String(readTarGzEntries(rewrittenAr.find { it.entry.name == 'control.tar.gz' }.bytes)[0].bytes, 'UTF-8')
-        if (!rewrittenControl.contains('Version: 0.9.136')) throw new GradleException('LG control sürümü artmadı')
+        if (!rewrittenControl.contains('Version: 0.9.137')) throw new GradleException('LG control sürümü artmadı')
         def properties = "release=v-test\ncouchsubs-lg.ipk=${result.fileName}\n"
-        if (!properties.contains('couchsubs-lg.ipk=com.couchsubs.tv_0.9.136_all.ipk'))
+        if (!properties.contains('couchsubs-lg.ipk=com.couchsubs.tv_0.9.137_all.ipk'))
             throw new GradleException('LG paket özelliği yeni dosya adıyla eşleşmiyor')
 
         // İstenirse önceden indirilmiş gerçek sürüm paketi de ağ kullanmadan aynı denetimlerden geçirilir.
