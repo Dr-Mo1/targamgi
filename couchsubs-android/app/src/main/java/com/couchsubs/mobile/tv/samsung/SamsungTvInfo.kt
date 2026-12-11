@@ -23,6 +23,7 @@ data class SamsungTvInfo(val name: String?, val model: String?, val developerMod
         return when (developerMode) {
             false -> SamsungRefusal.DeveloperModeOff
             true -> when {
+                ip != null && phone != null && isReversedIpv4(ip, phone) -> SamsungRefusal.ReversedHostIp(ip, phone)
                 ip != null && phone != null && ip != phone -> SamsungRefusal.OtherHostIp(ip)
                 ip != null && ip == phone -> SamsungRefusal.NotRestarted
                 else -> SamsungRefusal.Unknown
@@ -32,6 +33,35 @@ data class SamsungTvInfo(val name: String?, val model: String?, val developerMod
     }
 
     companion object {
+        /** Splits a valid IPv4 address into its 4 decimal octets (`0..255`), or null if invalid. */
+        fun ipv4Octets(address: String?): List<String>? {
+            val trimmed = address?.trim() ?: return null
+            val raw = trimmed.split('.')
+            if (raw.size != 4) return null
+            val parsed = raw.map { part -> part.toIntOrNull()?.takeIf { it in 0..255 } }
+            if (parsed.any { it == null }) return null
+            return parsed.map { it.toString() }
+        }
+
+        /** True when [tvHostIp] is [phoneIp] typed in reversed octet order (e.g. `5.100.168.192` vs `192.168.100.5`). */
+        fun isReversedIpv4(tvHostIp: String?, phoneIp: String?): Boolean {
+            val tvOctets = ipv4Octets(tvHostIp) ?: return false
+            val phoneOctets = ipv4Octets(phoneIp) ?: return false
+            return tvOctets != phoneOctets && tvOctets == phoneOctets.reversed()
+        }
+
+        /**
+         * Returns the 4 IPv4 octets in exact left-to-right visual box order for display.
+         * On Arabic Samsung TVs (RTL), the 4 input boxes start from the right: box 1 is on the right (`192`),
+         * so left-to-right visual positions are `[box4, box3, box2, box1]` = `[5, 100, 168, 192]`.
+         * Each pair is `(boxNumber 1..4, octetValue)`.
+         */
+        fun displayBoxes(phoneIp: String?, isRtl: Boolean): List<Pair<Int, String>>? {
+            val octets = ipv4Octets(phoneIp) ?: return null
+            val numbered = octets.mapIndexed { index, value -> (index + 1) to value }
+            return if (isRtl) numbered.reversed() else numbered
+        }
+
         /** İki IPv4 adresi farklı /24 ağında mı? Biri IPv4 değilse farklı sayılmaz. */
         fun differentNetworks(a: String, b: String): Boolean {
             fun prefix(text: String): List<Int>? {
@@ -78,6 +108,8 @@ sealed interface SamsungRefusal {
     /** TV ile bu telefon farklı ağlarda (adresleri farklı /24'te). */
     data class DifferentNetworks(val tv: String, val phone: String) : SamsungRefusal
     data object DeveloperModeOff : SamsungRefusal
+    /** Host PC IP matches this phone's IPv4 octets in reversed order (Arabic Samsung TV RTL boxes). */
+    data class ReversedHostIp(val ip: String, val phone: String) : SamsungRefusal
     data class OtherHostIp(val ip: String) : SamsungRefusal
     /** Geliştirici modu açık ve Host PC IP bu telefon; TV ayardan sonra tam yeniden başlamamış. */
     data object NotRestarted : SamsungRefusal

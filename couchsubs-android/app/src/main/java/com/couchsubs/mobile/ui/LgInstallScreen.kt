@@ -133,7 +133,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                         progress(InstallStep.KEY)
                         val key = LgInstaller.decodeKey(LgInstaller.downloadKey(target), typed) { k, p -> JschShell.decryptOtherFormat(k, p) }
                         keys.save(target, key)
-                        log.write("Key Server'dan anahtar alındı.")
+                        log.write("تم استلام المفتاح من خادم المفاتيح.")
                         return key
                     }
                     fun attempt(key: ByteArray): LgInstaller.Result {
@@ -151,7 +151,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                         // Geliştirici modu yeniden açılınca TV yeni anahtar üretir; eskisi bırakılır, parola yazıldıysa yenisi alınır.
                         if (error.error != LgInstallError.KEY_REFUSED) throw error
                         keys.remove(target)
-                        log.write("Kayıtlı anahtar reddedildi; bırakıldı.")
+                        log.write("رفض التلفزيون المفتاح المحفوظ؛ تم حذفه.")
                         attempt(fresh())
                     }
                 }
@@ -162,7 +162,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                 // 9922 yanıt vermediyse neden: TV bu adreste mi, geliştirici modu mu kapalı (diğer portlara bakılır).
                 val reason = if (error.error != LgInstallError.UNREACHABLE) null else withContext(Dispatchers.IO) {
                     runCatching { LgUnreachableReason.probe(target) }.getOrNull()
-                        ?.also { InstallLog(logFile).write("9922 yanıt vermedi; TV'nin durumu: $it") }
+                        ?.also { InstallLog(logFile).write("لم يستجب المنفذ 9922؛ حالة التلفزيون: $it") }
                 }
                 ActivityLog.tvInstallResult("lg", false, SetupTelemetry.lgReason(error.error, reason))
                 LgState.Failed(error.error, error.detail, reason)

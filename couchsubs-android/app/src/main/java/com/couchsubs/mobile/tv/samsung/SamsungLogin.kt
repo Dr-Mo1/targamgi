@@ -26,11 +26,29 @@ object SamsungLogin {
     private const val STATE = "accountcheckdogeneratedstatetext"
     const val CALLBACK_PORT = 4794
     const val CALLBACK_PATH = "/signin/callback"
+    const val ACCOUNT_HOME_URL = "https://account.samsung.com/"
 
     val authorizeUrl: String
         get() = "$SIGN_IN_GATE?locale=&clientId=$CLIENT_ID" +
             "&redirect_uri=${URLEncoder.encode("http://localhost:$CALLBACK_PORT$CALLBACK_PATH", "UTF-8")}" +
             "&state=$STATE&tokenType=TOKEN"
+
+    /** True when navigation targets Google OAuth, which Google blocks inside embedded Android WebViews. */
+    fun isGoogleSignInUrl(url: String?): Boolean {
+        val lower = url?.trim()?.lowercase() ?: return false
+        return lower.contains("://accounts.google.com") ||
+            lower.contains("://apis.google.com") ||
+            lower.contains("signinwithgoogle") ||
+            lower.contains("continuewithgoogle") ||
+            (lower.contains("account.samsung.com") && lower.contains("/google"))
+    }
+
+    /** True when Samsung's sign-in portal returns HTTP 404 (seen on mobile browser Google sign-in callbacks). */
+    fun isSamsungNotFoundError(url: String?, statusCode: Int): Boolean {
+        if (statusCode != 404) return false
+        val lower = url?.trim()?.lowercase() ?: return false
+        return lower.contains("account.samsung.com")
+    }
 
     /** Gövde: `code=<JSON>&state=…`. JSON'da access_token, userId ve inputEmailID bulunur. */
     fun parseCallback(body: String): SamsungAccount? {
@@ -143,16 +161,24 @@ object SamsungLogin {
                         } catch (error: IOException) {
                             Triple("", "", "")
                         }
-                        val isCallback = method == "POST" && path.startsWith(CALLBACK_PATH)
-                        val account = if (isCallback) parseCallback(body) else null
-                        if (isCallback && account == null) rejected = callbackProblem(body)
-                        runCatching { respond(socket.getOutputStream(), if (account != null) 200 else if (isCallback) 400 else 404, account != null) }
+                        val isPostCallback = method == "POST" && path.startsWith(CALLBACK_PATH)
+                        val isGetCallback = method == "GET" && path.startsWith(CALLBACK_PATH)
+                        val isCallback = isPostCallback || isGetCallback
+                        val account = if (isPostCallback) parseCallback(body) else null
+                        if (isPostCallback && account == null) rejected = callbackProblem(body)
+                        val status = when {
+                            account != null -> 200
+                            isGetCallback -> 200
+                            isPostCallback -> 400
+                            else -> 404
+                        }
+                        runCatching { respond(socket.getOutputStream(), status, signedIn = account != null, incompleteCallback = isCallback && account == null) }
                         if (account != null) return account
                     }
                 }
             } catch (error: SocketException) {
                 // close() ile vazgeçildi.
-                throw SamsungInstallException(SamsungInstallError.LOGIN_FAILED, "giriş iptal edildi")
+                throw SamsungInstallException(SamsungInstallError.LOGIN_FAILED, "تم إلغاء تسجيل الدخول")
             } finally {
                 close()
             }
@@ -165,11 +191,17 @@ object SamsungLogin {
             runCatching { server.close() }
         }
 
-        private fun respond(output: java.io.OutputStream, status: Int, signedIn: Boolean) {
-            val page = if (signedIn) "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>SubTV</title>" +
-                "<body style=\"font-family:system-ui;padding:2em\"><h2 dir=auto>تم تسجيل الدخول / Signed in</h2>" +
-                "<p dir=auto>يمكنك العودة إلى SubTV.<br>You can return to SubTV.</p>"
-            else "Not found"
+        private fun respond(output: java.io.OutputStream, status: Int, signedIn: Boolean, incompleteCallback: Boolean = false) {
+            val page = when {
+                signedIn -> "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>SubTV</title>" +
+                    "<body style=\"font-family:system-ui;padding:2em\"><h2 dir=auto>تم تسجيل الدخول / Signed in</h2>" +
+                    "<p dir=auto>يمكنك العودة إلى SubTV.<br>You can return to SubTV.</p>"
+                incompleteCallback -> "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>SubTV</title>" +
+                    "<body style=\"font-family:system-ui;padding:2em\"><h2 dir=auto>لم يكتمل تسجيل الدخول / Sign-in not completed</h2>" +
+                    "<p dir=auto>عُد إلى SubTV وسجّل الدخول ببريد إلكتروني وكلمة مرور لحساب سامسونج. إذا كان حسابك مرتبطًا بجوجل وظهر خطأ 404، أنشئ كلمة مرور أو حساب سامسونج جديدًا بالبريد الإلكتروني ثم سجّل الدخول به.</p>" +
+                    "<p dir=auto>Return to SubTV and sign in with a Samsung email and password. If Google sign-in shows 404, set a password or create a free Samsung account with email at account.samsung.com.</p>"
+                else -> "Not found"
+            }
             val reason = when (status) { 200 -> "OK"; 400 -> "Bad Request"; else -> "Not Found" }
             val body = page.toByteArray(Charsets.UTF_8)
             output.write(("HTTP/1.1 $status $reason\r\nContent-Type: text/html; charset=utf-8\r\n" +

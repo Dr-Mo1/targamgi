@@ -45,6 +45,7 @@ object SetupTelemetry {
     fun samsungReason(error: SamsungInstallError?, refusal: SamsungRefusal = SamsungRefusal.Unknown): String = when (error) {
         SamsungInstallError.UNREACHABLE -> when (refusal) {
             SamsungRefusal.DeveloperModeOff -> "dev_off"
+            is SamsungRefusal.ReversedHostIp -> "dev_reversed_ip"
             is SamsungRefusal.OtherHostIp -> "dev_other_ip"
             else -> "unreachable"
         }
@@ -118,16 +119,13 @@ object SetupTelemetry {
         else -> null
     }
 
-    /** True when [targetHost] and [phoneIpv4] are both valid IPv4 addresses in the same /24 subnet; null if either is missing/non-IPv4. */
-    fun sameSubnet(targetHost: String?, phoneIpv4: String?): Boolean? {
-        val target = ipv4Octets(targetHost) ?: return null
-        val phone = ipv4Octets(phoneIpv4) ?: return null
-        return target[0] == phone[0] && target[1] == phone[1] && target[2] == phone[2]
-    }
+    /** True when [targetHost] and [phoneIpv4] are both valid IPv4 addresses in the same /[prefixLength] subnet; null if either is missing/non-IPv4. */
+    fun sameSubnet(targetHost: String?, phoneIpv4: String?, prefixLength: Int = 24): Boolean? =
+        com.couchsubs.mobile.remoteplay.ConsoleDiscovery.sameSubnet(targetHost, phoneIpv4, prefixLength)
 
     /**
      * Builds the compact `net` telemetry object (never contains SSID, BSSID, IP, MAC, or target host).
-     * [includeSameSubnet] is true only for `ps5_error` and `pair_result`.
+     * [includeSameSubnet] is true for `ps5_error`, `pair_result`, and `translate_start` (when a TV host is configured).
      */
     fun netData(
         activeWifi: Boolean,
@@ -138,6 +136,7 @@ object SetupTelemetry {
         wifiFrequencyMhz: Int? = null,
         targetHost: String? = null,
         includeSameSubnet: Boolean = false,
+        prefixLength: Int? = null,
     ): Map<String, Any?> {
         val active = when {
             activeEthernet -> "ethernet"
@@ -148,15 +147,96 @@ object SetupTelemetry {
         }
         val hasWifiIp = !wifiIpv4.isNullOrBlank()
         val band = if (activeWifi || hasWifiIp) wifiBand(wifiFrequencyMhz) else null
+        val effectivePrefix = prefixLength?.takeIf { it in 1..32 } ?: 24
         val map = LinkedHashMap<String, Any?>()
         map["active"] = active
         map["wifi_ip"] = hasWifiIp
         map["band"] = band
         map["vpn"] = activeVpn
+        if (hasWifiIp && prefixLength != null && prefixLength in 1..32) {
+            map["prefix"] = prefixLength
+        }
         if (includeSameSubnet) {
-            map["same_subnet"] = sameSubnet(targetHost, wifiIpv4)
+            map["same_subnet"] = sameSubnet(targetHost, wifiIpv4, effectivePrefix)
         }
         return map
+    }
+
+    /**
+     * Builds TV launch/delivery diagnostics. Raw TV and phone addresses are included only when they are RFC1918 values;
+     * callers may send this map only with translate-start, TV open/launch, or TV-install-result events.
+     */
+    fun tvNetworkData(
+        brand: String?,
+        tvHost: String?,
+        phoneIpv4: String?,
+        phonePrefix: Int?,
+        decision: String,
+        relocated: Boolean? = null,
+        launchOk: Boolean? = null,
+        problem: String? = null,
+        connected: Boolean? = null,
+        deliveryOk: Int? = null,
+        deliveryFail: Int? = null,
+    ): Map<String, Any?> {
+        val map = LinkedHashMap<String, Any?>()
+        if (!brand.isNullOrBlank()) map["brand"] = brand.lowercase().take(16)
+        privateLanIp(tvHost)?.let { map["tv_host"] = it }
+        privateLanIp(phoneIpv4)?.let { map["phone_ip"] = it }
+        phonePrefix?.takeIf { it in 1..32 }?.let { map["phone_prefix"] = it }
+        map["decision"] = decision.take(16)
+        if (relocated != null) map["relocated"] = relocated
+        if (launchOk != null) map["launch_ok"] = launchOk
+        if (!problem.isNullOrBlank()) map["problem"] = problem.lowercase().take(32)
+        if (connected != null) map["connected"] = connected
+        if (deliveryOk != null) map["delivery_ok"] = deliveryOk.coerceAtLeast(0)
+        if (deliveryFail != null) map["delivery_fail"] = deliveryFail.coerceAtLeast(0)
+        return map
+    }
+
+    /**
+     * Payload for the PS5 pair-screen scan event (sent under server-accepted `screen` type as `screen = "pair_scan"`
+     * even if the user never taps Pair).
+     */
+    fun pairScanData(found: Boolean, count: Int, net: Map<String, Any?>? = null): Map<String, Any?> {
+        val map = LinkedHashMap<String, Any?>()
+        map["screen"] = "pair_scan"
+        map["found"] = found
+        map["count"] = count.coerceAtLeast(0)
+        if (net != null) map["net"] = net
+        return map
+    }
+
+    /**
+     * Ensures the PS5 pair screen logs one scan-result event on the first scan (found or not) and at most one
+     * follow-up event if a later retry transitions from not-found to found (never spams every 3 s).
+     */
+    class PairScanLogTracker {
+        private var loggedAny = false
+        private var loggedFound = false
+
+        @Synchronized
+        fun shouldLog(found: Boolean): Boolean {
+            if (!loggedAny) {
+                loggedAny = true
+                if (found) loggedFound = true
+                return true
+            }
+            if (found && !loggedFound) {
+                loggedFound = true
+                return true
+            }
+            return false
+        }
+    }
+
+    private fun privateLanIp(address: String?): String? {
+        val trimmed = address?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val value = com.couchsubs.mobile.remoteplay.ConsoleDiscovery.ipv4ToLong(trimmed) ?: return null
+        val first = ((value ushr 24) and 255).toInt()
+        val second = ((value ushr 16) and 255).toInt()
+        return if (first == 10 || first == 172 && second in 16..31 || first == 192 && second == 168) trimmed else null
     }
 
     /**
@@ -174,14 +254,6 @@ object SetupTelemetry {
             .take(MAX_PAIR_DETAIL_CHARS)
             .trimEnd()
         return cleaned.ifEmpty { null }
-    }
-
-    private fun ipv4Octets(address: String?): List<Int>? {
-        if (address.isNullOrBlank()) return null
-        val parts = address.trim().split('.')
-        if (parts.size != 4) return null
-        val octets = parts.map { it.toIntOrNull() ?: return null }
-        return if (octets.all { it in 0..255 }) octets else null
     }
 
     private fun httpReason(detail: String?): String {

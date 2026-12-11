@@ -88,6 +88,7 @@ private fun GameAskCard() {
         }).distinctBy { GameName.key(it) }.take(5)
     }
     val last = remember { PlayedGame.lastPlayed }
+    val packKeys = remember { PlayedGame.packTitles().map { GameName.key(it) }.toSet() }
     Tile(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.game_ask_title), style = Tokens.Type.headline, color = Tokens.Color.text, modifier = Modifier.weight(1f))
@@ -102,6 +103,7 @@ private fun GameAskCard() {
                 Row(Modifier.fillMaxWidth().clickable { PlayedGame.choose(name) }.padding(vertical = Tokens.Space.gap),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
                     Text(gameLabel(context, name), style = Tokens.Type.body, color = Tokens.Color.text, modifier = Modifier.weight(1f))
+                    if (GameName.key(name) in packKeys) Text(stringResource(R.string.game_pack_ready_tag), style = Tokens.Type.caption, color = Tokens.Color.accentText)
                     if (name == last) Text(stringResource(R.string.game_last_played), style = Tokens.Type.caption, color = Tokens.Color.secondary)
                 }
             }

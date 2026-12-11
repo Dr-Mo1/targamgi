@@ -482,6 +482,13 @@ class AppSettings(context: Context) : AreaStore {
 
     fun rememberGame(console: String, name: String) = prefs.edit().putString("lastGame.$console", name).apply()
 
+    /** Active console key used to read/persist [lastGame] even while translation is idle. */
+    fun currentConsoleKey(): String? = if (xbox) {
+        xboxConsole?.name?.ifEmpty { "Xbox" }
+    } else {
+        console?.let { it.name.ifEmpty { it.host } }
+    }
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keepScreenOn", true)
         set(value) = prefs.edit().putBoolean("keepScreenOn", value).apply()
@@ -636,6 +643,18 @@ class AppSettings(context: Context) : AreaStore {
     fun onTargetChanged(action: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "target") action()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return listener
+    }
+
+    /** Called when the saved TV host, brand, name, or known-hosts set changes (e.g. automatic TV rediscovery). */
+    fun onTvChanged(action: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "tvApp.host" || key == "tvApp.brand" || key == "tvName" ||
+                key == com.couchsubs.mobile.tv.TvMissingPolicy.PREF_KNOWN_HOSTS ||
+                key == com.couchsubs.mobile.tv.TvMissingPolicy.PREF_EVER_CONNECTED
+            ) action()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         return listener
@@ -900,6 +919,39 @@ class AppSettings(context: Context) : AreaStore {
         val host = installedTv?.host
         if (!host.isNullOrBlank()) markTvAppKnown(host)
         else if (!unaddressedTvConnected) unaddressedTvConnected = true
+    }
+
+    /**
+     * Updates the saved [installedTv] host after automatic rediscovery or an inbound TV connection on a new IP,
+     * migrating stored control credentials/pins and known-host state so auto-launch keeps working without re-setup.
+     */
+    fun relocateInstalledTv(newHost: String, newName: String? = null): InstalledTv? {
+        val current = installedTv ?: return null
+        val target = newHost.trim()
+        if (target.isEmpty() || target.equals(current.host.trim(), ignoreCase = true)) {
+            markTvAppKnown(current.host)
+            return null
+        }
+        val oldTokenKey = "tv.control.${current.brand}.${current.host}"
+        val newTokenKey = "tv.control.${current.brand}.$target"
+        if (secrets.get(newTokenKey).isNullOrEmpty()) {
+            secrets.get(oldTokenKey)?.takeIf { it.isNotEmpty() }?.let { secrets.put(newTokenKey, it) }
+        }
+        // Do not copy the old interface's TLS certificate pin across a host change (e.g. Wi-Fi -> Ethernet);
+        // the new host pins its own certificate on first connect without tripping "TV certificate changed".
+        if (lgSessionRenewedAt(target) == null) {
+            lgSessionRenewedAt(current.host)?.let { setLgSessionRenewedAt(target, it) }
+        }
+        if (samsungAppSeenHost == current.host) {
+            samsungAppSeenHost = target
+        }
+        val updated = current.copy(host = target)
+        installedTv = updated
+        markTvAppKnown(target)
+        if (!newName.isNullOrBlank() && (tvName.isNullOrBlank() || tvName == current.host)) {
+            tvName = newName.trim()
+        }
+        return updated
     }
 
     private fun seedKnownTvHostsIfNeeded() {

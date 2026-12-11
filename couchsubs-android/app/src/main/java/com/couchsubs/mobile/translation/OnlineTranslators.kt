@@ -289,20 +289,29 @@ abstract class SentenceTranslator<C>(
     /** Günlükteki motor adı (Mac ile aynı: "deepl", "gemini", "openai", "claude"). */
     protected open val logName: String get() = "deepl"
 
-    private fun noteFallback(reason: String) {
+    private fun noteFallback(reason: String, code: String) {
         fallbackLog?.invoke("çeviri: ücretsiz yedek: $logName $reason")
+        onFallback?.invoke(code, lastError)
     }
 
     private val names = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** Cümle içinde çeviriden korunan konuşan adları (#287); yapay zekâya istemde adıyla söylenir. */
     private val speakers = SpeakerNameGuard()
-    private var pausedUntil = 0L
+    @Volatile private var pausedUntil = 0L
     /** Bekleme hizmetin 429 yanıtından mı; öyleyse yerel çeviri olmasa da istek gönderilmez. */
-    private var pauseRateLimited = false
+    @Volatile private var pauseRateLimited = false
 
     @Volatile var lastError: OnlineKeyState? = null
         private set
     @Volatile var onFailureChanged: ((OnlineKeyState?) -> Unit)? = null
+    /** Called whenever a line falls back to the local on-device translator, with a machine-readable reason code. */
+    @Volatile var onFallback: ((reason: String, state: OnlineKeyState?) -> Unit)? = null
+
+    /** Clears any active post-error backoff pause so the next line immediately retries the online service (e.g. after Wi-Fi reconnect). */
+    fun resetPause() {
+        pausedUntil = 0L
+        pauseRateLimited = false
+    }
 
     /** [sentences] cümlelerini aynı sırada çevirir ([game]: oynanan oyun, yapay zekâya bağlam); hata durumunda
      *  [OnlineException] ya da [IOException]. */
@@ -357,11 +366,11 @@ abstract class SentenceTranslator<C>(
         // beklemede yerel çeviri yoksa (indirilmemiş, açılamadı) satır düşmesin: hizmet yine denenir. 429 beklemesi kalır.
         if (sources.isNotEmpty() && clock() < pausedUntil) {
             if (pauseRateLimited) {
-                noteFallback("dakikalık hizmet sınırı")
+                noteFallback("dakikalık hizmet sınırı", "rate_limit_pause")
                 return fallback(text, game)
             }
             tryLocal(text)?.let {
-                noteFallback("yeniden deneme beklemesi (${lastError ?: "bekleme"})")
+                noteFallback("yeniden deneme beklemesi (${lastError ?: "bekleme"})", "retry_pause")
                 remember(text, it, game)
                 return it
             }
@@ -369,7 +378,7 @@ abstract class SentenceTranslator<C>(
         // Dakikalık hak bittiyse satır sessizce yerel çeviriyle çevrilir (hata değildir). Hak uygulamanın temkinli
         // tahminidir; yerel çeviri yoksa satır denenmeden düşmesin, istek yine gönderilir.
         if (sources.isNotEmpty() && budget?.take() == false) tryLocal(text)?.let {
-            noteFallback("uygulama dakikalık sınırı")
+            noteFallback("uygulama dakikalık sınırı", "budget_limit")
             remember(text, it, game)
             return it
         }
@@ -379,7 +388,7 @@ abstract class SentenceTranslator<C>(
                 .also { report(null) }
         } catch (error: AiRateLimitedException) {
             rateLimited(error.limit)
-            noteFallback("dakikalık hizmet sınırı")
+            noteFallback("dakikalık hizmet sınırı", "rate_limit")
             return fallback(text, game)
         } catch (error: GateException) {
             // Our server refused (trial or plan ended, daily cap, maintenance): the typed error goes up so the UI can say why.
@@ -392,12 +401,12 @@ abstract class SentenceTranslator<C>(
             val state = OnlineKeyState.of(error)
             report(state)
             pauseAfter(error)
-            noteFallback("hizmet durumu: $state")
+            noteFallback("hizmet durumu: $state", "service_${state.name.lowercase()}")
             return fallback(text, game)
         } catch (error: JSONException) {
             report(OnlineKeyState.UNREACHABLE)
             pauseAfter(null)
-            noteFallback("hizmet durumu: ${OnlineKeyState.UNREACHABLE}")
+            noteFallback("hizmet durumu: ${OnlineKeyState.UNREACHABLE}", "bad_reply")
             return fallback(text, game)
         }
         var local = false
@@ -409,7 +418,7 @@ abstract class SentenceTranslator<C>(
                 val retried = tryLocal(piece)
                 if (retried != null && retried.isNotBlank() && !isEcho(piece, retried)) {
                     // Yerel çeviri bu motorun önbelleğine yazılmaz.
-                    noteFallback("boş veya değişmemiş yanıt")
+                    noteFallback("boş veya değişmemiş yanıt", "echo_or_empty")
                     translations[index] = retried
                     local = true
                     continue
@@ -473,9 +482,15 @@ abstract class SentenceTranslator<C>(
 
     /** Toplu çeviri hata verdi: hata bildirilir ve bir dakika hizmet denenmez (dakikalık sınırda uyarısız, kısa). */
     protected fun failed(error: Exception) {
-        if (error is AiRateLimitedException) return rateLimited(error.limit)
-        report(OnlineKeyState.of(error))
+        if (error is AiRateLimitedException) {
+            rateLimited(error.limit)
+            noteFallback("dakikalık hizmet sınırı", "rate_limit")
+            return
+        }
+        val state = OnlineKeyState.of(error)
+        report(state)
         pauseAfter(error)
+        noteFallback("hizmet durumu: $state", "service_${state.name.lowercase()}")
     }
 
     /**
@@ -677,7 +692,8 @@ object TargamgiProxy {
     /** Same default Gemini model id used by the Windows app for Arabic (ai-models.json). */
     const val MODEL_ID = "gemini-3.5-flash-lite"
     const val TIMEOUT_MS = 15_000
-    const val RETRY_AFTER_MS = 15_000L
+    /** Short retry backoff for our own server so a transient error or Wi-Fi hop never leaves lines on ML Kit for long. */
+    const val RETRY_AFTER_MS = 5_000L
     val MODEL = AiModel(MODEL_ID, "Fast and cheap (recommended)")
 
     fun url(modelId: String = MODEL_ID): String =

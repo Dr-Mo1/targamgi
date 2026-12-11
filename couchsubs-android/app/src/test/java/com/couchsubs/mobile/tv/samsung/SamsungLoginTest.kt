@@ -68,9 +68,13 @@ class SamsungLoginTest {
         val listener = SamsungLogin.Listener()
         var status = 0
         var stray = 0
+        var guidance = 0
         val browser = thread {
             // Önce başka bir istek (ör. favicon), sonra Samsung'un POST'u.
             stray = (URL("http://127.0.0.1:${SamsungLogin.CALLBACK_PORT}/favicon.ico").openConnection() as HttpURLConnection).responseCode
+            val driveByJson = """{"access_token":"drive-by","userId":"attacker"}"""
+            guidance = (URL("http://127.0.0.1:${SamsungLogin.CALLBACK_PORT}${SamsungLogin.CALLBACK_PATH}?code=${URLEncoder.encode(driveByJson, "UTF-8")}&state=$state")
+                .openConnection() as HttpURLConnection).responseCode
             val connection = URL("http://127.0.0.1:${SamsungLogin.CALLBACK_PORT}${SamsungLogin.CALLBACK_PATH}").openConnection() as HttpURLConnection
             connection.requestMethod = "POST"
             connection.doOutput = true
@@ -83,6 +87,7 @@ class SamsungLoginTest {
         browser.join(5000)
         assertEquals(SamsungAccount("tok", "u1", "a@b.c"), account)
         assertEquals(404, stray)
+        assertEquals(200, guidance)
         assertEquals(200, status)
     }
 
@@ -105,7 +110,7 @@ class SamsungLoginTest {
             fail()
         } catch (error: SamsungInstallException) {
             assertEquals(SamsungInstallError.LOGIN_FAILED, error.error)
-            assertEquals("giriş iptal edildi", error.detail)
+            assertEquals("تم إلغاء تسجيل الدخول", error.detail)
         }
     }
 }

@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -188,12 +189,8 @@ class TranslationService : Service() {
             val host = localHost() ?: return null
             return com.couchsubs.mobile.core.SecondScreen.address(host, current?.subtitlePort ?: 8787, Services.settings.subtitleAccessKey)
         }
-        private fun localHost(): String? = runCatching {
-            java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
-                .filter { it.isUp && !it.isLoopback }.sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
-                .flatMap { java.util.Collections.list(it.inetAddresses) }
-                .firstOrNull { it is java.net.Inet4Address && com.couchsubs.mobile.core.SubtitleAccess.isLocalPeer(it) }?.hostAddress
-        }.getOrNull()
+        private fun localHost(): String? =
+            current?.let { com.couchsubs.mobile.ui.phoneLocalNetwork(it)?.address } ?: ConsoleDiscovery.localIPv4()
         fun renewAccessKey() {
             val key = Services.settings.renewSubtitleAccessKey()
             liveServer?.rotateKey(key)
@@ -396,19 +393,121 @@ class TranslationService : Service() {
     @Volatile private var tvLaunchGeneration = 0
     @Volatile private var wifiCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var pendingWifiReconnect: java.util.concurrent.ScheduledFuture<*>? = null
+    private val tvDeliveryOk = java.util.concurrent.atomic.AtomicInteger(0)
+    private val tvDeliveryFail = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var tvEverConnected = false
+    @Volatile private var tvRelocated = false
+    @Volatile private var tvLastLaunchOk: Boolean? = null
+    @Volatile private var tvLastDeliveryFailLogAt = 0L
+
+    private fun tvTelemetrySnapshot(): Map<String, Any?>? {
+        if (!settings.target.showsOnTv) return null
+        val tv = settings.installedTv
+        val phoneNet = com.couchsubs.mobile.ui.phoneLocalNetwork(this)
+        val decision = com.couchsubs.mobile.tv.TvOpenProblem.networkDecisionFor(tv?.host, phoneNet)
+        return com.couchsubs.mobile.account.SetupTelemetry.tvNetworkData(
+            brand = (tv?.brand ?: settings.tvInstallBrand)?.name,
+            tvHost = tv?.host,
+            phoneIpv4 = phoneNet?.address,
+            phonePrefix = phoneNet?.prefixLength,
+            decision = decision.label,
+            relocated = tvRelocated,
+            launchOk = tvLastLaunchOk,
+            problem = LiveState.status.value.tvOpenProblem?.name,
+            connected = (server?.connectedClients ?: 0) > 0 || tvEverConnected,
+            deliveryOk = tvDeliveryOk.get(),
+            deliveryFail = tvDeliveryFail.get(),
+        )
+    }
+
+    /**
+     * Rediscovers a moved/DHCP-changed or interface-switched TV (e.g. Wi-Fi -> Ethernet cable) on the current LAN.
+     * Tries SSDP first, then falls back to a bounded unicast /24 subnet probe for routers that block Wi-Fi <-> Ethernet multicast.
+     */
+    private fun tryRelocateTv(reason: String, phoneNet: com.couchsubs.mobile.remoteplay.LocalIpv4?): Boolean {
+        val currentTv = settings.installedTv ?: return false
+        val ssdpFound = runCatching { com.couchsubs.mobile.tv.TvDiscovery.search(2_500) }.getOrDefault(emptyList())
+        var replacement = com.couchsubs.mobile.tv.TvRelocation.pickReplacement(currentTv, settings.tvName, ssdpFound, phoneNet)
+        var via = "ssdp"
+        if (replacement == null && phoneNet != null) {
+            val unicastFound = runCatching {
+                com.couchsubs.mobile.tv.TvDiscovery.discoverOnSubnet(currentTv.brand, phoneNet, hintHost = currentTv.host)
+            }.getOrDefault(emptyList())
+            replacement = com.couchsubs.mobile.tv.TvRelocation.pickReplacement(currentTv, settings.tvName, unicastFound, phoneNet)
+            if (replacement != null) via = "unicast"
+        }
+        val msg = "TV rediscovery ($reason/$via): brand=${currentTv.brand} oldHost=${currentTv.host} ssdp=${ssdpFound.size} " +
+            "phone=${phoneNet?.address ?: "none"}/${phoneNet?.prefixLength ?: 0} relocatedTo=${replacement?.host ?: "none"}"
+        Log.i(TAG, msg)
+        Backend.breadcrumb(msg)
+        if (replacement == null) return false
+        val updated = settings.relocateInstalledTv(replacement.host, replacement.name) ?: return false
+        tvRelocated = true
+        val movedMsg = "TV auto-relocated ($via): ${currentTv.brand} ${currentTv.host} -> ${updated.host}"
+        Log.i(TAG, movedMsg)
+        Backend.breadcrumb(movedMsg)
+        return true
+    }
+
+    /** Adopts a single matching TV on the current LAN when [AppSettings.installedTv] is null (never saved or cleared). */
+    private fun tryAdoptDiscoveredTv(phoneNet: com.couchsubs.mobile.remoteplay.LocalIpv4?): Boolean {
+        if (settings.installedTv != null) return false
+        val savedBrand = settings.tvInstallBrand
+        if (savedBrand == com.couchsubs.mobile.tv.TvBrand.ANDROID_TV) return false
+        val ssdpFound = runCatching { com.couchsubs.mobile.tv.TvDiscovery.search(2_500) }.getOrDefault(emptyList())
+        var adopted = com.couchsubs.mobile.tv.TvRelocation.pickAdoptableTv(savedBrand, settings.tvName, ssdpFound, phoneNet)
+        var via = "ssdp"
+        if (adopted == null && phoneNet != null) {
+            val unicastFound = runCatching { com.couchsubs.mobile.tv.TvDiscovery.discoverOnSubnet(savedBrand, phoneNet) }.getOrDefault(emptyList())
+            adopted = com.couchsubs.mobile.tv.TvRelocation.pickAdoptableTv(savedBrand, settings.tvName, unicastFound, phoneNet)
+            if (adopted != null) via = "unicast"
+        }
+        if (adopted == null) return false
+        settings.installedTv = com.couchsubs.mobile.tv.InstalledTv(adopted.brand, adopted.host)
+        if (settings.tvInstallBrand == null) settings.tvInstallBrand = adopted.brand
+        if (settings.tvName.isNullOrBlank()) settings.tvName = adopted.name
+        tvRelocated = true
+        val msg = "TV auto-adopted ($via): ${adopted.brand} ${adopted.host} (${adopted.name})"
+        Log.i(TAG, msg)
+        Backend.breadcrumb(msg)
+        return true
+    }
 
     private fun launchTv(key: String) {
         if (!settings.target.showsOnTv) return
         val generation = synchronized(lifecycle) { ++tvLaunchGeneration }
         val active = { !destroyed && server?.accessKey == key && tvLaunchGeneration == generation }
         val connected = { (server?.connectedClients ?: 0) > 0 }
+        val rediscoveredOnFailure = AtomicBoolean(false)
+        val lastLoggedProblem = java.util.concurrent.atomic.AtomicReference<String?>(null)
         com.couchsubs.mobile.tv.TvOpenRetry.clear()
         // Açma denemesinin sonucu ana ekrana gider (TV uygulaması bağlı değilken nedeni söylenir).
         val report: (com.couchsubs.mobile.tv.TvOpenProblem?) -> Unit = { problem ->
             val tv = settings.installedTv
             val shown = if (tv == null || connected() || !active()) null else com.couchsubs.mobile.tv.TvOpenProblem.shown(problem, tv.brand,
                 hasKey = settings.secrets.get("tv.control.${tv.brand}.${tv.host}") != null)
+            tvLastLaunchOk = (shown == null)
+            val resultTag = "${tv?.host}:${shown?.name ?: "ok"}"
+            if (lastLoggedProblem.getAndSet(resultTag) != resultTag) {
+                val msg = "TV launch result: brand=${tv?.brand ?: "none"} host=${tv?.host ?: "none"} ok=${shown == null} problem=${shown?.name ?: "none"}"
+                Log.i(TAG, msg)
+                Backend.breadcrumb(msg)
+            }
             if (LiveState.status.value.tvOpenProblem != shown) LiveState.update { it.copy(tvOpenProblem = shown) }
+            // Self-heal once per launch generation if the saved TV host is unreachable (e.g. DHCP lease changed on same Wi-Fi).
+            if (active() && !connected() &&
+                com.couchsubs.mobile.tv.TvRelocation.shouldRediscover(tv, com.couchsubs.mobile.ui.phoneLocalNetwork(this), problem) &&
+                rediscoveredOnFailure.compareAndSet(false, true)
+            ) {
+                runCatching {
+                    Thread({
+                        if (active() && !connected() && tryRelocateTv("unreachable", com.couchsubs.mobile.ui.phoneLocalNetwork(this))) {
+                            LiveState.update { it.copy(tvOpenProblem = null) }
+                            launchTv(key)
+                        }
+                    }, "CouchSubs TV relocation").apply { isDaemon = true; start() }
+                }
+            }
         }
         // Samsung: önce geliştirici bağlantısı (sdb `was_execute`); sdb portu kapalıysa beklemeden uzaktan kumandaya geçilir.
         val openWithSdb: () -> Boolean = {
@@ -425,6 +524,22 @@ class TranslationService : Service() {
                 ).openApp()
         }
         Thread({
+            val phoneNet = com.couchsubs.mobile.ui.phoneLocalNetwork(this)
+            val savedTv = settings.installedTv
+            val decision = com.couchsubs.mobile.tv.TvOpenProblem.networkDecisionFor(savedTv?.host, phoneNet)
+            val checkMsg = "TV network check: brand=${savedTv?.brand ?: "none"} tvHost=${savedTv?.host ?: "none"} " +
+                "phone=${phoneNet?.address ?: "none"}/${phoneNet?.prefixLength ?: 0} iface=${phoneNet?.interfaceName ?: "-"} " +
+                "decision=${decision.label}"
+            Log.i(TAG, checkMsg)
+            Backend.breadcrumb(checkMsg)
+            if (active() && !connected()) {
+                if (savedTv == null) {
+                    tryAdoptDiscoveredTv(phoneNet)
+                } else if (com.couchsubs.mobile.tv.TvRelocation.shouldRediscover(savedTv, phoneNet, null)) {
+                    rediscoveredOnFailure.set(true)
+                    tryRelocateTv("subnet_mismatch", phoneNet)
+                }
+            }
             runCatching {
                 com.couchsubs.mobile.tv.TvSessionLauncher.launch(settings, subtitlePort, key,
                     adbKeyFile = java.io.File(noBackupFilesDir, "adb/adbkey"), connected = connected,
@@ -519,6 +634,12 @@ class TranslationService : Service() {
     private var begun = false
     @Volatile private var styleListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var targetListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private val fallbackTracker = com.couchsubs.mobile.translation.FallbackTracker()
+    private val packSkipTracker = com.couchsubs.mobile.translation.PackSkipTracker()
+    private val activeOnlineTranslators = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<com.couchsubs.mobile.translation.SentenceTranslator<*>, Boolean>(),
+    )
+    @Volatile private var sessionFallbackNotice: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -694,12 +815,45 @@ class TranslationService : Service() {
         acquireLocks()
         settings.lastHealth = null
         settings.translating = true
-        Backend.breadcrumb("çeviri: başlıyor (${settings.target.name}, ${settings.engine.name}, paketler ${settings.packsEnabled})")
+        fallbackTracker.reset()
+        packSkipTracker.reset()
+        activeOnlineTranslators.clear()
+        val resolvedEngine = resolveEngine()
+        sessionFallbackNotice = if (demo) null else onDeviceNoticeFor(resolvedEngine.onDeviceReason)
+        val engineLogNote = if (resolvedEngine.redirectedFrom != null) {
+            "${resolvedEngine.effective.name} [from ${resolvedEngine.redirectedFrom.name}]"
+        } else {
+            resolvedEngine.effective.name
+        }
+        Backend.breadcrumb("çeviri: başlıyor (${settings.target.name}, $engineLogNote, paketler ${settings.packsEnabled})")
+        if (!demo && resolvedEngine.redirectedFrom != null) {
+            val from = resolvedEngine.redirectedFrom.name.lowercase()
+            val to = resolvedEngine.effective.name.lowercase()
+            val reason = resolvedEngine.onDeviceReason ?: "missing_key_redirected"
+            Log.w(TAG, "engine redirected: from=$from to=$to reason=$reason")
+            Backend.breadcrumb("çeviri: motor yönlendirildi ($from -> $to, $reason)")
+            ActivityLog.translationFallback(reason, from, to)
+        } else if (!demo && resolvedEngine.onDeviceReason != null) {
+            val reason = resolvedEngine.onDeviceReason
+            val eng = resolvedEngine.effective.name.lowercase()
+            Log.w(TAG, "on-device engine active at start: engine=$eng reason=$reason")
+            Backend.breadcrumb("çeviri: cihaz üstü motor aktif ($eng, $reason)")
+            ActivityLog.translationFallback(reason, eng)
+        }
         // Çevrimiçi motor satırı ücretsiz çeviriye bıraktığında nedeni günlüğe gider (Mac/Windows ile aynı).
         com.couchsubs.mobile.translation.SentenceTranslator.fallbackLog = Backend::breadcrumb
         startedAt = System.currentTimeMillis()
-        LiveState.update { LiveStatus(running = true, demo = demo, phase = getString(R.string.phase_preparing), startedAt = startedAt, engineLabel = engineLabel()) }
-        Telemetry.event(Telemetry.SESSION_START, "target" to settings.target.name.lowercase(), "engine" to settings.engine.name.lowercase(),
+        LiveState.update {
+            LiveStatus(
+                running = true,
+                demo = demo,
+                phase = getString(R.string.phase_preparing),
+                startedAt = startedAt,
+                engineLabel = engineLabel(resolvedEngine.effective),
+                fallbackNotice = sessionFallbackNotice,
+            )
+        }
+        Telemetry.event(Telemetry.SESSION_START, "target" to settings.target.name.lowercase(), "engine" to resolvedEngine.effective.name.lowercase(),
             "packs" to settings.packsEnabled)
         // Paketlerin açılması, çeviri modeli ve sunucu kurulumu ana iş parçacığında yapılırsa zayıf telefonda
         // "CouchSubs yanıt vermiyor" uyarısı çıkar; kurulum kendi iş parçacığında yapılır.
@@ -778,7 +932,15 @@ class TranslationService : Service() {
             }
         }
         translationLoggedStarted = true
-        ActivityLog.translateStart(settings.translationStyle.id, playedGame)
+        val startEngine = resolveEngine()
+        ActivityLog.translateStart(
+            style = settings.translationStyle.id,
+            game = playedGame,
+            tv = tvTelemetrySnapshot(),
+            tvHost = settings.installedTv?.host,
+            engine = startEngine.effective.name.lowercase(),
+            configuredEngine = settings.engine.name.lowercase(),
+        )
         val xboxConsole = if (settings.xbox && !demo) settings.xboxConsole else null
         // Paketler ücretsiz: uygulamayla gelenler ve sunucudan inmiş güncel sürümler. Ayardan kapatılırsa aranmaz.
         val library = Services.packLibrary(this) { playedGame }
@@ -808,13 +970,76 @@ class TranslationService : Service() {
         // Konuşan renkleri oturum boyunca sabittir; yeni oturum yeni defterle başlar.
         com.couchsubs.mobile.core.SpeakerColors.session.reset()
         subtitleServer.onClientsChanged = { count ->
-            if (count > 0) settings.markTvAppConnected()
+            if (count > 0) {
+                tvEverConnected = true
+                settings.markTvAppConnected()
+            }
             val before = LiveState.status.value.connectedTvs
             LiveState.update { it.copy(connectedTvs = count, tvOpenProblem = if (count > 0) null else it.tvOpenProblem) }
             if (before == 0 && count > 0) Telemetry.event(Telemetry.TV_CONNECTED, "count" to count)
             // TV uygulaması bağlandı: bu Samsung TV'de kurulu olduğu artık biliniyor (liste "yok" demiş olsa da).
             if (count > 0) settings.installedTv?.takeIf { it.brand == com.couchsubs.mobile.tv.TvBrand.SAMSUNG }
                 ?.let { if (settings.samsungAppSeenHost != it.host) settings.samsungAppSeenHost = it.host }
+        }
+        subtitleServer.onTvClientConnected = { peerHost, count, version ->
+            val msg = "TV SSE connected: peer=${peerHost ?: "?"} count=$count version=${version ?: "?"}"
+            Log.i(TAG, msg)
+            Backend.breadcrumb(msg)
+            val phoneNet = com.couchsubs.mobile.ui.phoneLocalNetwork(this)
+            val savedTv = settings.installedTv
+            if (savedTv != null && !peerHost.isNullOrBlank()) {
+                val peer = peerHost.trim()
+                Thread({
+                    val savedReachable = com.couchsubs.mobile.tv.TvDiscovery.controlPortOpen(savedTv.host, savedTv.brand)
+                    val probed = if (!savedReachable) runCatching {
+                        com.couchsubs.mobile.tv.TvDiscovery.probeHost(peer, savedTv.brand)
+                    }.getOrNull() else null
+                    if (com.couchsubs.mobile.tv.TvRelocation.shouldAcceptPeerHost(
+                            savedTv, peer, phoneNet, savedReachable, probed,
+                        )) {
+                        settings.relocateInstalledTv(peer, probed?.name)?.let { updated ->
+                            tvRelocated = true
+                            val healMsg = "TV auto-relocated (inbound SSE): ${updated.brand} -> ${updated.host}"
+                            Log.i(TAG, healMsg)
+                            Backend.breadcrumb(healMsg)
+                        }
+                    }
+                }, "CouchSubs TV peer check").apply { isDaemon = true; start() }
+            } else if (com.couchsubs.mobile.tv.TvRelocation.shouldAdoptInboundPeer(savedTv, peerHost, phoneNet)) {
+                val peer = peerHost!!.trim()
+                runCatching {
+                    background.execute {
+                        if (destroyed || settings.installedTv != null) return@execute
+                        val probed = runCatching { com.couchsubs.mobile.tv.TvDiscovery.probeHost(peer) }.getOrNull()
+                        val brand = probed?.brand ?: settings.tvInstallBrand ?: return@execute
+                        settings.installedTv = com.couchsubs.mobile.tv.InstalledTv(brand, peer)
+                        settings.markTvAppKnown(peer)
+                        if (settings.tvName.isNullOrBlank() && probed != null) settings.tvName = probed.name
+                        tvRelocated = true
+                        val adoptMsg = "TV auto-adopted (inbound SSE): $brand -> $peer"
+                        Log.i(TAG, adoptMsg)
+                        Backend.breadcrumb(adoptMsg)
+                    }
+                }
+            }
+        }
+        subtitleServer.onTvDelivery = { ok, clientCount ->
+            if (ok) {
+                if (tvDeliveryOk.incrementAndGet() == 1) {
+                    val msg = "TV subtitle delivery ok (clients=$clientCount)"
+                    Log.i(TAG, msg)
+                    Backend.breadcrumb(msg)
+                }
+            } else {
+                val fails = tvDeliveryFail.incrementAndGet()
+                val now = System.currentTimeMillis()
+                if (now - tvLastDeliveryFailLogAt >= 30_000L) {
+                    tvLastDeliveryFailLogAt = now
+                    val msg = "TV subtitle delivery failed (fails=$fails clients=$clientCount)"
+                    Log.w(TAG, msg)
+                    Backend.breadcrumb(msg)
+                }
+            }
         }
         subtitleServer.onEvent = { event ->
             LiveState.update { it.phoneEvent(event) }
@@ -886,7 +1111,7 @@ class TranslationService : Service() {
                 } else null
             }
             translationLanguage = settings.translationLanguage
-            playerCharacter = settings.playerCharacter
+            playerCharacter = if (playsGta6) settings.playerCharacter else "auto"
             skipsTurkish = settings.translationLanguage == "tr"
             showSpeakerNames = { settings.showSpeakerNames }
             // Görev satırı altyazıya girmez; otomatik ekran yazısı açıksa "auto-mission" ek alanı olarak kendi yerinde ve
@@ -1077,18 +1302,21 @@ class TranslationService : Service() {
                 // The game decides whether street Arabic is allowed: a game that is not a GTA turns a street choice into clean.
                 styleMayHaveChanged()
                 linePool.setGame(game)
+                reportPackSkipState(library)
                 // Yeni oyun: o oyunun (havuzdan otomatik) paketi sunucuda yeni çıkmış olabilir; inerse bu oturumun
                 // paketleri hemen yeniden okunur (iPhone'daki gibi).
                 if (game != null) Services.refreshPacks(force = false, maxAgeMs = PackStore.GAME_CHECK_MS) {
                     try {
                         library.reload()
                         if (packTitles != null) packTitles = library.infos.associate { it.id to it.title }
+                        reportPackSkipState(library)
                     } catch (error: OutOfMemoryError) {
                         Log.e(TAG, "packs reload", error)
                     }
                 }
             }
             PlayedGame.start(xboxConsole?.name?.ifEmpty { "Xbox" } ?: console!!.name.ifEmpty { console.host }, settings, startedAt)
+            reportPackSkipState(library)
             // Oyun iki dakikada tanınmazsa kart açılır (ayar ve ortak havuz açıksa, oturumda bir kez).
             background.scheduleWithFixedDelay({ PlayedGame.checkAsk(System.currentTimeMillis()) }, 15, 15, TimeUnit.SECONDS)
             // Bağlıyken iki dakikada bir PS5'e çalışan oyun sorulur (Xbox'ta bu soru yok; oyun paketten tanınır).
@@ -1456,7 +1684,7 @@ class TranslationService : Service() {
             val current = pipeline ?: return
             // Bekleme ayarları çeviri sürerken de değişebilir (Ayarlar'daki kaydırıcılar); her karede güncel değer uygulanır.
             current.applyWaits(settings.misreadWaitMs, settings.partialWaitMs)
-            current.playerCharacter = settings.playerCharacter
+            current.playerCharacter = if (playsGta6) settings.playerCharacter else "auto"
             val maxReuse = if (settings.fastSubtitleDetection) FAST_MAX_REUSE else DEFAULT_MAX_REUSE
             var reused = pixels.signature == lastSignature && reusedReads < maxReuse
             // "Altyazı zeminini izle" (GTA 6): yalnız koyu lacivert zeminin üstündeki satırlar hatta girer. Aynı okuma yeniden
@@ -1565,21 +1793,105 @@ class TranslationService : Service() {
         LiveState.update { it.withoutShownLines() }
     }
 
+    private fun resolveEngine(): com.couchsubs.mobile.translation.EngineResolution.ResolvedEngine =
+        com.couchsubs.mobile.translation.EngineResolution.resolve(
+            chosen = settings.engine,
+            target = settings.translationLanguage,
+            serverAvailable = com.couchsubs.mobile.translation.TargamgiGate.isAvailable(),
+            hasKey = { choice -> !settings.apiKey(choice).isNullOrBlank() },
+            hasLocalServer = settings.localAiServer != null,
+        )
+
+    private fun onDeviceNoticeFor(reason: String?): String? = when {
+        reason == null -> null
+        reason == "free_engine_selected" -> getString(R.string.fallback_notice_free_engine)
+        reason.startsWith("missing_api_key:") -> getString(R.string.fallback_notice_missing_key)
+        reason == "missing_local_server" -> getString(R.string.fallback_notice_missing_local)
+        else -> getString(R.string.fallback_notice_temporary)
+    }
+
+    private fun attachOnlineCallbacks(
+        translator: com.couchsubs.mobile.translation.SentenceTranslator<*>,
+        engineId: String,
+        isServer: Boolean,
+    ) {
+        activeOnlineTranslators.add(translator)
+        translator.onFallback = { reason, state ->
+            val realFailure = com.couchsubs.mobile.translation.FallbackPolicy.shouldLog(reason, state)
+            if (!demo && realFailure && fallbackTracker.onFallback(engineId, reason)) {
+                Log.w(TAG, "translation fallback: engine=$engineId reason=$reason state=${state?.name ?: "none"}")
+                ActivityLog.translationFallback(reason, engineId, state?.name)
+            }
+            if (!demo && com.couchsubs.mobile.translation.FallbackPolicy.shouldShowNotice(reason, state)) {
+                val notice = if (!isServer && (state == com.couchsubs.mobile.translation.OnlineKeyState.INVALID ||
+                        state == com.couchsubs.mobile.translation.OnlineKeyState.QUOTA_EXCEEDED ||
+                        state == com.couchsubs.mobile.translation.OnlineKeyState.MODEL_REJECTED)) {
+                    getString(R.string.fallback_notice_byok_key)
+                } else {
+                    getString(R.string.fallback_notice_temporary)
+                }
+                LiveState.update { it.copy(fallbackNotice = notice) }
+            }
+        }
+        translator.onFailureChanged = { state ->
+            if (state == null) {
+                fallbackTracker.onRecovered()
+                LiveState.update { it.copy(fallbackNotice = sessionFallbackNotice) }
+            }
+        }
+    }
+
+    private fun reportPackSkipState(library: GamePackLibrary?) {
+        if (demo || library == null) {
+            LiveState.update { it.copy(packSkipNotice = null, packSkipSuggestedGame = null) }
+            return
+        }
+        val skip = library.skipStatus(settings.packsEnabled)
+        if (skip.reason == null) {
+            LiveState.update { it.copy(packSkipNotice = null, packSkipSuggestedGame = null) }
+            return
+        }
+        if (packSkipTracker.shouldLog(skip.reason, playedGame)) {
+            val msg = "pack skipped: reason=${skip.reason} game=${playedGame ?: "none"} loaded=${skip.loadedPacks}"
+            Log.w(TAG, msg)
+            Backend.breadcrumb(msg)
+            ActivityLog.packSkipped(skip.reason, playedGame, skip.loadedPacks)
+        }
+        val selected = playedGame
+        val packTitle = skip.firstPackTitle
+        if (skip.reason == "game_mismatch" && selected != null && packTitle != null) {
+            val packLabel = com.couchsubs.mobile.ui.gameLabel(this, packTitle)
+            val selectedLabel = com.couchsubs.mobile.ui.gameLabel(this, selected)
+            LiveState.update {
+                it.copy(
+                    packSkipNotice = getString(R.string.pack_skip_game_mismatch, packLabel, selectedLabel),
+                    packSkipSuggestedGame = packTitle,
+                )
+            }
+        } else {
+            LiveState.update { it.copy(packSkipNotice = null, packSkipSuggestedGame = null) }
+        }
+    }
+
     /** Seçili motor; deneme modunda motor çeviremezse örnek satırların hazır çevirisi ([DemoTranslator]). */
     private fun engineTranslator(free: TextTranslator, style: com.couchsubs.mobile.translation.TranslationStyle): TextTranslator =
         run {
             val target = settings.translationLanguage
             if (isPlayDemo()) return@run DemoTranslator(null, language = target)
             val data = styleData(style)
+            val resolved = resolveEngine()
+            val effective = resolved.effective
             val fallback = if (target == "ar") {
-                if (settings.engine == EngineChoice.SERVER) free
+                if (effective == EngineChoice.SERVER) free
                 else settings.apiKey(EngineChoice.DEEPL)?.takeIf { it.isNotBlank() }?.let {
-                    DeepLTranslator(it, free, cache = cache(DeepLTranslator.ENGINE_ID), target = "ar") } ?: free
+                    DeepLTranslator(it, free, cache = cache(DeepLTranslator.ENGINE_ID), target = "ar")
+                        .also { translator -> attachOnlineCallbacks(translator, "deepl", isServer = false) }
+                } ?: free
             } else if (target == "tr") free else object : TextTranslator {
                 override val translationLanguage: String get() = target
                 override fun translate(text: String): String = throw java.io.IOException("Select an online AI engine for $target")
             }
-            val engine = onlineTranslator(fallback, style, data) ?: fallback
+            val engine = onlineTranslator(effective, fallback, style, data) ?: fallback
             val wrapped = if (target == "ar") com.couchsubs.mobile.translation.PackFirstTranslator(engine) { text ->
                 // [data] and [style] belong to THIS chain: the corrections can only be the ones of its own style.
                 val allowStreet = com.couchsubs.mobile.translation.TranslationStyle.allowsStreet(playedGame)
@@ -1596,11 +1908,11 @@ class TranslationService : Service() {
         }
 
     private fun onlineTranslator(
+        engine: EngineChoice,
         free: TextTranslator,
         style: com.couchsubs.mobile.translation.TranslationStyle,
         data: com.couchsubs.mobile.translation.ArabicStyleData,
     ): TextTranslator? {
-        val engine = settings.engine
         if (engine == EngineChoice.SERVER) {
             val model = com.couchsubs.mobile.translation.TargamgiProxy.MODEL
             val account = com.couchsubs.mobile.account.SubTvAccount
@@ -1623,7 +1935,7 @@ class TranslationService : Service() {
                     onRefusal = account::onGateError,
                     hardwareId = account.hardwareId(),
                 ),
-            )
+            ).also { attachOnlineCallbacks(it, "server", isServer = true) }
         }
         if (engine == EngineChoice.LOCAL) {
             // Yerel model: anahtar isteğe bağlıdır; adres ya da model geçersizse ücretsiz çeviri kullanılır.
@@ -1632,13 +1944,15 @@ class TranslationService : Service() {
             return AiTranslator(AiProvider.LOCAL, settings.apiKey(engine).orEmpty(), model, free, cache = styledCache(server.engineId, style),
                 playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction }, server = server,
                 target = settings.translationLanguage, slang = data.glossary, arabicPrompt = data.prompt, corrections = data.corrections)
+                .also { attachOnlineCallbacks(it, "local", isServer = false) }
         }
         val key = settings.apiKey(engine)?.takeIf { it.isNotBlank() } ?: return null
         return when (engine) {
             EngineChoice.FREE, EngineChoice.SERVER -> null
             EngineChoice.DEEPL -> if (settings.translationLanguage == "ar") free else if (settings.translationLanguage == "tr")
                 DeepLTranslator(key, free, cache = cache(DeepLTranslator.ENGINE_ID), glossary = glossaryInUse,
-                    playedGame = { packs?.scopeTitle }, target = "tr") else null
+                    playedGame = { packs?.scopeTitle }, target = "tr")
+                    .also { attachOnlineCallbacks(it, "deepl", isServer = false) } else null
             else -> {
                 val provider = when (engine) {
                     EngineChoice.GEMINI -> AiProvider.GEMINI
@@ -1651,6 +1965,7 @@ class TranslationService : Service() {
                     // Kararlı oyun (GameSense.current), son eşleşen paket değil: tek satır adı başka oyuna geçirmez (#27).
                     playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction },
                     target = settings.translationLanguage, slang = data.glossary, arabicPrompt = data.prompt, corrections = data.corrections)
+                    .also { attachOnlineCallbacks(it, provider.id, isServer = false) }
             }
         }
     }
@@ -1741,7 +2056,7 @@ class TranslationService : Service() {
     @Volatile private var translationLoggedStarted = false
 
     /** Ana ekrandaki "Çeviri · DeepL" karosu ve satırlardaki motor hapı için. */
-    private fun engineLabel(): String = when (settings.engine) {
+    private fun engineLabel(choice: EngineChoice = resolveEngine().effective): String = when (choice) {
         EngineChoice.SERVER -> getString(R.string.engine_server)
         EngineChoice.FREE -> getString(R.string.engine_free_short)
         EngineChoice.DEEPL -> "DeepL"
@@ -1767,11 +2082,23 @@ class TranslationService : Service() {
                 connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             }
         }.getOrDefault(false)
-        val tracker = WifiChangeTracker(hadWifiAtStart = hadWifi)
+        val tracker = WifiChangeTracker(hadWifiAtStart = hadWifi, initialIpv4 = com.couchsubs.mobile.ui.phoneLocalNetwork(this)?.address)
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (destroyed) return
                 if (tracker.onAvailable(network.networkHandle)) {
+                    scheduleWifiReconnect()
+                }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                if (destroyed) return
+                val ipv4 = linkProperties.linkAddresses
+                    .map { it.address }
+                    .filterIsInstance<java.net.Inet4Address>()
+                    .firstOrNull { !it.isLoopbackAddress && ConsoleDiscovery.isPrivate(it.hostAddress.orEmpty()) }
+                    ?.hostAddress
+                if (tracker.onLinkAddressChanged(ipv4)) {
                     scheduleWifiReconnect()
                 }
             }
@@ -1841,6 +2168,7 @@ class TranslationService : Service() {
             server?.accessKey
         }
         markReconnectStart()
+        activeOnlineTranslators.forEach { it.resetPause() }
         pipeline?.reset()
         server?.clear()
         // Only a TV that is not listening is re-opened (new phone address after a Wi-Fi change); a TV that still shows
@@ -1853,6 +2181,8 @@ class TranslationService : Service() {
 
     private fun releaseParts() = synchronized(lifecycle) {
         PlayedGame.stop()
+        activeOnlineTranslators.clear()
+        sessionFallbackNotice = null
         styleListener?.let(settings::removeListener)
         styleListener = null
         targetListener?.let(settings::removeListener)
@@ -1918,7 +2248,7 @@ class TranslationService : Service() {
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLocks.forEach { lock -> runCatching { if (lock.isHeld) lock.release() } }
         wifiLocks = emptyList()
-        LiveState.update { it.copy(running = false, phase = "", streaming = false, framesSince = null, subtitleOffTip = false, tvOpenProblem = null, current = "", previous = "", regions = emptyList(), screen = emptyList(), screenState = LiveStatus.ScreenState.IDLE) }
+        LiveState.update { it.copy(running = false, phase = "", streaming = false, framesSince = null, subtitleOffTip = false, tvOpenProblem = null, fallbackNotice = null, packSkipNotice = null, packSkipSuggestedGame = null, current = "", previous = "", regions = emptyList(), screen = emptyList(), screenState = LiveStatus.ScreenState.IDLE) }
         Services.flushReviewReports()
         super.onDestroy()
     }

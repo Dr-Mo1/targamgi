@@ -394,6 +394,34 @@ class GamePackLibrary(
         return result
     }
 
+    /** Snapshot describing why pack lookups are currently skipped, or null when at least one pack is active. */
+    data class SkipStatus(val reason: String?, val loadedPacks: Int, val firstPackTitle: String? = null)
+
+    fun skipStatus(packsEnabled: Boolean): SkipStatus {
+        val (current, key) = synchronized(lock) {
+            loadIfNeeded()
+            packs to limitKey
+        }
+        val firstTitle = current.firstOrNull()?.first?.title
+        if (!packsEnabled) return SkipStatus("disabled_by_user", current.size, firstTitle)
+        if (current.isEmpty()) return SkipStatus("no_packs_loaded", 0, null)
+        val off = disabled
+        if (current.all { it.first.id in off }) return SkipStatus("all_packs_disabled", current.size, firstTitle)
+        val only = searched(current, key)
+        if (only?.isEmpty() == true) {
+            val franchise = key?.substringBefore(' ')
+            val matchingPack = franchise?.let { family ->
+                current.asReversed().firstOrNull { (pack, _) ->
+                    pack.id != GameSense.GENERAL_PACK && pack.id !in off &&
+                        GameName.key(pack.title).substringBefore(' ') == family
+                }?.first?.title
+            }
+            return if (matchingPack != null) SkipStatus("game_mismatch", current.size, matchingPack)
+            else SkipStatus(null, current.size, null)
+        }
+        return SkipStatus(null, current.size, firstTitle)
+    }
+
     /** Satırın tamamı için paketteki Türkçe ve paketin kimliği (parçalara bölme yok; bkz. [PackLookup]). */
     fun findWithPack(text: String): PackMatch? {
         val (current, key) = synchronized(lock) {

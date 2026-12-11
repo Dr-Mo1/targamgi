@@ -4,6 +4,11 @@ package com.couchsubs.mobile.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -39,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -142,10 +148,15 @@ fun MainScreen(
                     AnimatedNote(status.error)
                     AccountBanners()
                     var place by remember { mutableStateOf(settings.subtitlePlace) }
+                    var tvVersion by remember { mutableIntStateOf(0) }
                     DisposableEffect(settings) {
                         place = settings.subtitlePlace
-                        val listener = settings.onTargetChanged { place = settings.subtitlePlace }
-                        onDispose { settings.removeListener(listener) }
+                        val targetListener = settings.onTargetChanged { place = settings.subtitlePlace }
+                        val tvListener = settings.onTvChanged { tvVersion++ }
+                        onDispose {
+                            settings.removeListener(targetListener)
+                            settings.removeListener(tvListener)
+                        }
                     }
                     // Eşleme ile canlı bağlantı farklı durumlardır; hazır olmayan cihaz yeşil gösterilmez.
                     Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
@@ -156,29 +167,42 @@ fun MainScreen(
                         }
                     }
                     SubtitlePlaceTile(settings = settings, connectedTvs = status.connectedTvs, onSetupTv = onTarget)
-                    val knownTvHosts = remember(status.connectedTvs, settings.installedTv, settings.tvName, onHome) {
+                    val installedTv = remember(tvVersion, onHome) { settings.installedTv }
+                    val tvName = remember(tvVersion, onHome) { settings.tvName }
+                    val knownTvHosts = remember(status.connectedTvs, installedTv, tvName, tvVersion, onHome) {
                         settings.knownTvHosts
                     }
-                    val unaddressedTvConnected = remember(status.connectedTvs, settings.installedTv, settings.tvName, onHome) {
+                    val unaddressedTvConnected = remember(status.connectedTvs, installedTv, tvName, tvVersion, onHome) {
                         settings.unaddressedTvConnected
                     }
+                    val localNet = rememberLocalNetwork(context, onHome, status.running, installedTv?.host)
                     val idleTvAlert = com.couchsubs.mobile.tv.TvMissingPolicy.decide(
                         showsOnTv = place.showsOnTv,
                         demo = false,
                         running = false,
                         elapsedMs = 0L,
                         connectedTvs = status.connectedTvs,
-                        installedTv = settings.installedTv,
-                        tvName = settings.tvName,
+                        installedTv = installedTv,
+                        tvName = tvName,
                         savedBrand = settings.tvInstallBrand,
                         samsungAppSeenHost = settings.samsungAppSeenHost,
                         knownTvHosts = knownTvHosts,
                         unaddressedTvConnected = unaddressedTvConnected,
                     )
                     if (idleTvAlert !is com.couchsubs.mobile.tv.TvMissingAlert.None) {
-                        val host = settings.installedTv?.host
-                        val otherNetwork = remember(host) {
-                            host != null && com.couchsubs.mobile.tv.TvOpenProblem.otherNetwork(host, com.couchsubs.mobile.remoteplay.ConsoleDiscovery.localIPv4())
+                        val host = installedTv?.host
+                        val otherNetwork = com.couchsubs.mobile.tv.TvOpenProblem.isOtherNetwork(host, localNet)
+                        // Self-heal stale saved TV host on idle screen when Wi-Fi subnet differs (e.g. TV moved to new IP/router).
+                        LaunchedEffect(host, localNet, otherNetwork) {
+                            val tv = installedTv ?: return@LaunchedEffect
+                            if (!otherNetwork || localNet == null) return@LaunchedEffect
+                            withContext(Dispatchers.IO) {
+                                val found = runCatching { com.couchsubs.mobile.tv.TvDiscovery.search(2_500) }.getOrDefault(emptyList())
+                                val replacement = com.couchsubs.mobile.tv.TvRelocation.pickReplacement(tv, tvName, found, localNet)
+                                if (replacement != null) {
+                                    settings.relocateInstalledTv(replacement.host, replacement.name)
+                                }
+                            }
                         }
                         TvOpenCard(idleTvAlert, problem = null, otherNetwork = otherNetwork, onInstall = onTvInstall)
                     }
@@ -275,7 +299,7 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
                 style = Tokens.Type.captionNumeric)
         }
         PackSummaryTile(onPacks = onPacks)
-        if (status.askingGame) GameSection(status)
+        if (!status.demo) GameSection(status)
         // Görüntü gelirken durum metni ("Altyazılar okunuyor") üstteki "Çeviri sürüyor" satırını tekrarlar; yalnız
         // bağlanırken ve bağlantı sorunlarında gösterilir.
         if (!status.streaming && status.phase.isNotEmpty()) Text(status.phase, style = Tokens.Type.caption, color = Tokens.Color.secondary)
@@ -285,35 +309,54 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
             com.couchsubs.mobile.remoteplay.ReconnectOffer.shows(status.notLiveSince, status.gaveUp, now))
             SecondaryButton(stringResource(R.string.reconnect)) { com.couchsubs.mobile.service.TranslationService.reconnect() }
         AnimatedNote(status.error)
+        val freeEngineNotice = stringResource(R.string.fallback_notice_free_engine)
+        AnimatedNote(status.fallbackNotice,
+            color = if (status.fallbackNotice == freeEngineNotice) Tokens.Color.secondary else Tokens.Color.danger)
+        status.packSkipNotice?.let { skipMessage ->
+            Tile(Modifier.fillMaxWidth()) {
+                Text(skipMessage, style = Tokens.Type.body, color = Tokens.Color.warning)
+                status.packSkipSuggestedGame?.let { suggested ->
+                    SecondaryButton(stringResource(R.string.pack_skip_switch_button, gameLabel(context, suggested))) {
+                        com.couchsubs.mobile.service.PlayedGame.choose(suggested)
+                    }
+                }
+            }
+        }
         AccountBanners()
         // Telefon kilitlenebilir (TV'ye ya da telefona çevirirken): pil kısıtlaması açıksa çeviri ekran kapanınca durabilir.
         if (!status.demo) BackgroundLimitNote()
         // TV uygulaması bağlı değil: kısa bir beklemeden sonra kurulum/açma kartı gösterilir (TvMissingPolicy).
         val runningSettings = Services.settings
-        val knownTvHosts = remember(status.connectedTvs, runningSettings.installedTv, runningSettings.tvName) {
+        var tvVersion by remember { mutableIntStateOf(0) }
+        DisposableEffect(runningSettings) {
+            val tvListener = runningSettings.onTvChanged { tvVersion++ }
+            onDispose { runningSettings.removeListener(tvListener) }
+        }
+        val installedTv = remember(tvVersion, status.connectedTvs) { runningSettings.installedTv }
+        val tvName = remember(tvVersion, status.connectedTvs) { runningSettings.tvName }
+        val knownTvHosts = remember(status.connectedTvs, installedTv, tvName, tvVersion) {
             runningSettings.knownTvHosts
         }
-        val unaddressedTvConnected = remember(status.connectedTvs, runningSettings.installedTv, runningSettings.tvName) {
+        val unaddressedTvConnected = remember(status.connectedTvs, installedTv, tvName, tvVersion) {
             runningSettings.unaddressedTvConnected
         }
+        val localNet = rememberLocalNetwork(context, status.startedAt, status.tvOpenProblem, installedTv?.host)
         val runningTvAlert = com.couchsubs.mobile.tv.TvMissingPolicy.decide(
             showsOnTv = runningSettings.target.showsOnTv,
             demo = status.demo,
             running = status.running,
             elapsedMs = (now - status.startedAt).coerceAtLeast(0L),
             connectedTvs = status.connectedTvs,
-            installedTv = runningSettings.installedTv,
-            tvName = runningSettings.tvName,
+            installedTv = installedTv,
+            tvName = tvName,
             savedBrand = runningSettings.tvInstallBrand,
             samsungAppSeenHost = runningSettings.samsungAppSeenHost,
             knownTvHosts = knownTvHosts,
             unaddressedTvConnected = unaddressedTvConnected,
         )
         if (runningTvAlert !is com.couchsubs.mobile.tv.TvMissingAlert.None) {
-            val host = runningSettings.installedTv?.host
-            val otherNetwork = remember(status.tvOpenProblem, host) {
-                host != null && com.couchsubs.mobile.tv.TvOpenProblem.otherNetwork(host, com.couchsubs.mobile.remoteplay.ConsoleDiscovery.localIPv4())
-            }
+            val host = installedTv?.host
+            val otherNetwork = com.couchsubs.mobile.tv.TvOpenProblem.isOtherNetwork(host, localNet)
             TvOpenCard(runningTvAlert, status.tvOpenProblem, otherNetwork, onInstall = onTvInstall)
         }
         val current = status.recent.firstOrNull()
@@ -338,6 +381,44 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
         }
 
     }
+}
+
+/**
+ * Observes the phone's real Wi-Fi/Ethernet IPv4 and CIDR prefix length, automatically re-checking on every
+ * Wi-Fi/Ethernet change (available, lost, link-properties/DHCP change, capabilities change) and whenever [refreshKeys] change.
+ */
+@Composable
+private fun rememberLocalNetwork(context: Context, vararg refreshKeys: Any?): com.couchsubs.mobile.remoteplay.LocalIpv4? {
+    var net by remember { mutableStateOf<com.couchsubs.mobile.remoteplay.LocalIpv4?>(null) }
+    var changeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val bump = { mainHandler.post { changeTick++ }; Unit }
+        val connectivity = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull()
+        val registered = mutableListOf<ConnectivityManager.NetworkCallback>()
+        if (connectivity != null) {
+            for (transport in listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                val callback = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = bump()
+                    override fun onLost(network: Network) = bump()
+                    override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = bump()
+                    override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = bump()
+                }
+                runCatching {
+                    val req = NetworkRequest.Builder().addTransportType(transport).build()
+                    connectivity.registerNetworkCallback(req, callback)
+                    registered += callback
+                }
+            }
+        }
+        onDispose {
+            registered.forEach { cb -> runCatching { connectivity?.unregisterNetworkCallback(cb) } }
+        }
+    }
+    LaunchedEffect(context, changeTick, *refreshKeys) {
+        net = withContext(Dispatchers.IO) { phoneLocalNetwork(context) }
+    }
+    return net
 }
 
 @Composable

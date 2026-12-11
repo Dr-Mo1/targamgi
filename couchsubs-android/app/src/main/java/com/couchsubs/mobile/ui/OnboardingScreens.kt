@@ -125,13 +125,18 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
     val scope = rememberCoroutineScope()
     val failures = registrationErrors()
     var onWifi by remember { mutableStateOf(onLocalNetwork(context)) }
-    var hasWifiIp by remember { mutableStateOf(ConsoleDiscovery.localIPv4() != null) }
+    var hasWifiIp by remember { mutableStateOf(phoneLocalNetwork(context) != null) }
+    val scanTracker = remember { SetupTelemetry.PairScanLogTracker() }
     // Live ticks: keep looking (Wi-Fi and the PS5) until the PS5 answers, so turning it on or joining Wi-Fi ticks by itself.
     LaunchedEffect(Unit) {
         while (true) {
             onWifi = onLocalNetwork(context)
-            hasWifiIp = withContext(Dispatchers.IO) { ConsoleDiscovery.localIPv4() != null }
+            hasWifiIp = withContext(Dispatchers.IO) { phoneLocalNetwork(context) != null }
             val list = withContext(Dispatchers.IO) { ConsoleDiscovery.discover(null, 3000) }
+            if (scanTracker.shouldLog(list.isNotEmpty())) {
+                com.couchsubs.mobile.core.Log.i("CouchSubsPair", "PS5 scan: found=${list.isNotEmpty()} count=${list.size}")
+                ActivityLog.pairScan(found = list.isNotEmpty(), count = list.size)
+            }
             if (host.isEmpty()) list.firstOrNull()?.let { host = it.host }
             consoles = list
             if (list.isNotEmpty()) break
@@ -165,7 +170,7 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
                     ActivityLog.pairResult(true, SetupTelemetry.pairReason(null), address)
                     onDone()
                 } catch (error: RegistrationException) {
-                    val wifiIpNow = withContext(Dispatchers.IO) { ConsoleDiscovery.localIPv4() != null }
+                    val wifiIpNow = withContext(Dispatchers.IO) { phoneLocalNetwork(context) != null }
                     hasWifiIp = wifiIpNow
                     onWifi = onLocalNetwork(context)
                     ActivityLog.pairResult(false, SetupTelemetry.pairReason(error.failure), address, error.detail)
@@ -310,10 +315,24 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand) -> Unit)?
         tvs = withContext(Dispatchers.IO) { runCatching { TvDiscovery.search() }.getOrDefault(emptyList()) }
     }
     fun choose(tv: FoundTv) {
-        val changedTv = chosen?.brand != tv.brand || (tv.host.isNotBlank() && chosen?.host != tv.host)
+        val previous = chosen
+        val changedTv = previous?.brand != tv.brand || (tv.host.isNotBlank() && previous?.host != tv.host)
+        val sameBrandNewHost = previous != null && previous.brand == tv.brand && tv.host.isNotBlank() &&
+            !previous.host.equals(tv.host.trim(), ignoreCase = true)
         // Android TV'nin adresi bilinmiyorsa (elle seçildi) TV uygulaması telefonu kendisi bulur; kayıt yalnız adla olur.
-        if (tv.host.isNotBlank()) chosen = com.couchsubs.mobile.tv.TvChoice.select(chosen, tv).also { settings.installedTv = it }
-        else if (chosen != null && chosen?.brand != tv.brand) {
+        if (tv.host.isNotBlank()) {
+            if (sameBrandNewHost && tv.name.equals(settings.tvName, ignoreCase = true) &&
+                com.couchsubs.mobile.tv.TvMissingPolicy.isAppKnownInstalled(
+                    previous, settings.samsungAppSeenHost, settings.knownTvHosts, settings.unaddressedTvConnected,
+                )
+            ) {
+                // Same TV moved to a new interface/IP (e.g. Wi-Fi -> Ethernet): preserve pairing token and known-host state.
+                chosen = settings.relocateInstalledTv(tv.host, tv.name)
+                    ?: com.couchsubs.mobile.tv.TvChoice.select(previous, tv).also { settings.installedTv = it }
+            } else {
+                chosen = com.couchsubs.mobile.tv.TvChoice.select(previous, tv).also { settings.installedTv = it }
+            }
+        } else if (previous != null && previous.brand != tv.brand) {
             chosen = null
             settings.installedTv = null
         }

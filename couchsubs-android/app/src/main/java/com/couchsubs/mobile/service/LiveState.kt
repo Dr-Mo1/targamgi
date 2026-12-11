@@ -39,6 +39,12 @@ data class LiveStatus(
     /** Son satırı veren oyun paketinin başlığı (ör. "GTA V"); paket kullanılmadıysa null. */
     val packInUse: String? = null,
     val error: String? = null,
+    /** Shown whenever translation is running on the weak on-device translator instead of the online server. */
+    val fallbackNotice: String? = null,
+    /** Shown whenever an installed pack (e.g. GTA VI) is skipped because a different game is selected. */
+    val packSkipNotice: String? = null,
+    /** Pack title that can be one-tap selected to re-enable the skipped pack (e.g. "Grand Theft Auto VI"). */
+    val packSkipSuggestedGame: String? = null,
     val framesReceived: Long = 0,
     /** Görüntünün bu bağlantıda ilk geldiği an (duvar saati, ms); bağlı değilken null. */
     val framesSince: Long? = null,

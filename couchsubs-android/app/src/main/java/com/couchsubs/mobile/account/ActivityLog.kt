@@ -143,6 +143,30 @@ object ActivityRules {
     fun sanitizeErrorMessage(message: String?): String =
         message.orEmpty().replace('\r', ' ').replace('\n', ' ').trim().take(MAX_ERROR_MESSAGE_CHARS)
 
+    /** Builds the `heartbeat` event payload, including `install_id` for server-side delete-account ownership proof. */
+    fun heartbeatData(
+        style: String,
+        game: String?,
+        net: Map<String, Any?>? = null,
+        tv: Map<String, Any?>? = null,
+        installId: String? = null,
+    ): Map<String, Any?> {
+        val data = LinkedHashMap<String, Any?>()
+        data["style"] = style
+        if (!game.isNullOrBlank()) data["game"] = game.take(128)
+        installId?.trim()?.takeIf { it.isNotEmpty() }?.let { data["install_id"] = it.take(128) }
+        if (net != null) data["net"] = net
+        val safeTv = tv?.filterKeys { it != "tv_host" && it != "phone_ip" }
+        if (!safeTv.isNullOrEmpty()) data["tv"] = safeTv
+        return data
+    }
+
+    /** Builds `app_open` event payload with `install_id` when available. */
+    fun appOpenData(installId: String?): Map<String, Any?> {
+        val clean = installId?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyMap()
+        return mapOf("install_id" to clean.take(128))
+    }
+
     /** Ensures the serialized `data` JSON object stays within the server's 2 KB limit. */
     fun capData(data: Map<String, Any?>): Map<String, Any?> {
         if (data.isEmpty()) return emptyMap()
@@ -427,7 +451,8 @@ object ActivityLog {
                 if (startedActivities.getAndIncrement() == 0) {
                     isForeground = true
                     foregroundSinceMs = System.currentTimeMillis()
-                    record("app_open")
+                    val installId = runCatching { com.couchsubs.mobile.reporting.ProblemReporter.installId() }.getOrNull()
+                    record("app_open", ActivityRules.appOpenData(installId))
                 }
             }
 
@@ -480,11 +505,24 @@ object ActivityLog {
         record("screen", mapOf("screen" to name.take(64)))
     }
 
-    fun translateStart(style: String, game: String?) {
-        val data = LinkedHashMap<String, Any?>()
-        data["style"] = style
-        if (!game.isNullOrBlank()) data["game"] = game.take(128)
-        record("translate_start", data)
+    fun translateStart(
+        style: String,
+        game: String?,
+        tv: Map<String, Any?>? = null,
+        tvHost: String? = null,
+        engine: String? = null,
+        configuredEngine: String? = null,
+    ) {
+        recordWithNet("translate_start", targetHost = tvHost, includeSameSubnet = !tvHost.isNullOrBlank()) { net ->
+            val data = LinkedHashMap<String, Any?>()
+            data["style"] = style
+            if (!game.isNullOrBlank()) data["game"] = game.take(128)
+            if (!engine.isNullOrBlank()) data["engine"] = engine.take(64)
+            if (!configuredEngine.isNullOrBlank() && configuredEngine != engine) data["configured_engine"] = configuredEngine.take(64)
+            if (net != null) data["net"] = net
+            if (!tv.isNullOrEmpty()) data["tv"] = tv
+            data
+        }
     }
 
     fun translateStop(seconds: Long, lines: Int, style: String, game: String?) {
@@ -505,7 +543,8 @@ object ActivityLog {
             val activeCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
             val activeEthernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
             val activeVpn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-            val wifiIp = ConsoleDiscovery.localIPv4()
+            val localNet = com.couchsubs.mobile.ui.phoneLocalNetwork(context)
+            val wifiIp = localNet?.address
             val freqMhz = if (activeWifi || wifiIp != null) com.couchsubs.mobile.ui.wifiFrequencyMhz(context) else null
             SetupTelemetry.netData(
                 activeWifi = activeWifi,
@@ -516,6 +555,7 @@ object ActivityLog {
                 wifiFrequencyMhz = freqMhz,
                 targetHost = targetHost,
                 includeSameSubnet = includeSameSubnet,
+                prefixLength = localNet?.prefixLength,
             )
         }.getOrNull()
     }
@@ -539,12 +579,16 @@ object ActivityLog {
     }
 
     fun heartbeat(style: String, game: String?) {
+        val installId = runCatching { com.couchsubs.mobile.reporting.ProblemReporter.installId() }.getOrNull()
         recordWithNet("heartbeat") { net ->
-            val data = LinkedHashMap<String, Any?>()
-            data["style"] = style
-            if (!game.isNullOrBlank()) data["game"] = game.take(128)
-            if (net != null) data["net"] = net
-            data
+            ActivityRules.heartbeatData(style = style, game = game, net = net, installId = installId)
+        }
+    }
+
+    /** Logs one PS5 pair-screen scan result (found yes/no, count, net) even if the user never taps Pair. */
+    fun pairScan(found: Boolean, count: Int) {
+        recordWithNet("screen") { net ->
+            SetupTelemetry.pairScanData(found, count, net)
         }
     }
 
@@ -600,6 +644,33 @@ object ActivityLog {
                 "message" to ActivityRules.sanitizeErrorMessage(message),
             ),
         )
+    }
+
+    /** Logs when translation falls back to the weak on-device translator or redirects from an unconfigured engine. */
+    fun translationFallback(reason: String, engine: String, detail: String? = null) {
+        val data = LinkedHashMap<String, Any?>()
+        data["exception"] = "translation_fallback"
+        data["reason"] = reason.take(64)
+        data["engine"] = engine.take(64)
+        if (!detail.isNullOrBlank()) data["detail"] = detail.take(128)
+        val summary = buildString {
+            append("reason=").append(reason).append(" engine=").append(engine)
+            if (!detail.isNullOrBlank()) append(" detail=").append(detail)
+        }
+        data["message"] = ActivityRules.sanitizeErrorMessage(summary)
+        record("error", data)
+    }
+
+    /** Logs when installed game packs are skipped during a session (e.g. game mismatch or packs disabled). */
+    fun packSkipped(reason: String, game: String?, availablePacks: Int) {
+        val data = LinkedHashMap<String, Any?>()
+        data["exception"] = "pack_skipped"
+        data["reason"] = reason.take(64)
+        if (!game.isNullOrBlank()) data["game"] = game.take(128)
+        data["available_packs"] = availablePacks
+        val summary = "reason=$reason game=${game ?: "none"} packs=$availablePacks"
+        data["message"] = ActivityRules.sanitizeErrorMessage(summary)
+        record("error", data)
     }
 
     fun updateCheck(manual: Boolean, result: String) =

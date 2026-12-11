@@ -11,9 +11,10 @@ package com.couchsubs.mobile.service
  * Never triggers on the initial onAvailable callback for the Wi-Fi already active at start,
  * on duplicate callbacks for the same connected network, or on capability changes.
  */
-class WifiChangeTracker(hadWifiAtStart: Boolean) {
+class WifiChangeTracker(hadWifiAtStart: Boolean, initialIpv4: String? = null) {
     private var activeHandle: Long? = null
     private var lost: Boolean = !hadWifiAtStart
+    private var lastIpv4: String? = initialIpv4?.trim()?.takeIf { it.isNotEmpty() }
 
     @Synchronized
     fun onAvailable(networkHandle: Long): Boolean {
@@ -27,6 +28,18 @@ class WifiChangeTracker(hadWifiAtStart: Boolean) {
             previous != networkHandle -> true
             else -> false
         }
+    }
+
+    /**
+     * Called when Wi-Fi LinkProperties change (e.g. DHCP lease or band/router handoff keeping the same handle).
+     * Returns true only when a previously known IPv4 changed to a different non-blank IPv4.
+     */
+    @Synchronized
+    fun onLinkAddressChanged(ipv4: String?): Boolean {
+        val next = ipv4?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val previous = lastIpv4
+        lastIpv4 = next
+        return previous != null && previous != next
     }
 
     @Synchronized

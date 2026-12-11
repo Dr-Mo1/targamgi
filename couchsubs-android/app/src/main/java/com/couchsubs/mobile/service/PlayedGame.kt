@@ -59,6 +59,8 @@ object PlayedGame {
         this.console = console
         this.settings = settings
         this.startedAt = startedAt
+        // Restore the last game selected on this console across process restarts so GTA VI stays selected.
+        settings.lastGame(console)?.let { sense.restoreRemembered(it) }
         last = null
         LiveState.update { it.copy(askingGame = false) }
         // Uygulama oturum sürerken kapandıysa oyunun profili açık kalmış olabilir: önce genel alanlar geri gelir.
@@ -102,9 +104,9 @@ object PlayedGame {
     fun choose(name: String) {
         val clean = RunningGame.normalizedName(name) ?: return
         sense.choose(clean)
-        val console = console
-        val settings = settings
-        if (console != null && settings != null) settings.rememberGame(console, clean)
+        val activeSettings = settings ?: if (com.couchsubs.mobile.Services.isInitialized) com.couchsubs.mobile.Services.settings else null
+        val activeConsole = console ?: activeSettings?.currentConsoleKey()
+        if (activeConsole != null && activeSettings != null) activeSettings.rememberGame(activeConsole, clean)
         LiveState.update { it.copy(askingGame = false) }
         publish()
     }

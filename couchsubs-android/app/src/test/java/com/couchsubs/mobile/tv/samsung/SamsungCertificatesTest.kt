@@ -134,8 +134,8 @@ class SamsungCertificatesTest {
         val value = signature.sign()
         signature.initVerify(profile.distributor().publicKey); signature.update(byteArrayOf(1))
         assertTrue(signature.verify(value))
-        assertTrue(profile.describe(Date(), duid).startsWith("geçerli"))
-        assertTrue(profile.describe(Date(), "BASKADUID1234").startsWith("başka TV'nin"))
+        assertTrue(profile.describe(Date(), duid).startsWith("صالحة"))
+        assertTrue(profile.describe(Date(), "BASKADUID1234").startsWith("لتلفزيون آخر"))
     }
 
     @Test
@@ -147,7 +147,7 @@ class SamsungCertificatesTest {
             fail()
         } catch (error: SamsungInstallException) {
             assertEquals(SamsungInstallError.CERTIFICATE_FAILED, error.error)
-            assertEquals("Samsung sertifika sunucusu /apis/v3/authors: 401 Unauthorized code=AUTH_FAIL, message=Invalid access token", error.detail)
+            assertEquals("خادم شهادات سامسونج /apis/v3/authors: 401 Unauthorized code=AUTH_FAIL, message=Invalid access token", error.detail)
         }
         assertFalse(SigningProfile(directory).exists)
     }
@@ -161,7 +161,7 @@ class SamsungCertificatesTest {
             fail()
         } catch (error: SamsungInstallException) {
             assertEquals(SamsungInstallError.CERTIFICATE_FAILED, error.error)
-            assertEquals("Samsung dağıtıcı sertifikası vermedi: errorMessage=Not a developer", error.detail)
+            assertEquals("لم تُصدر سامسونج شهادة الموزّع: errorMessage=Not a developer", error.detail)
         }
     }
 

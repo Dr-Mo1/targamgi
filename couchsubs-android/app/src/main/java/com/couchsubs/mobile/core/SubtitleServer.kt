@@ -278,6 +278,12 @@ class SubtitleServer(
     /** Bağlı TV sayısı değişince çağrılır (sunucunun iş parçacığında). */
     @Volatile var onClientsChanged: ((Int) -> Unit)? = null
 
+    /** Called when a non-viewer TV client opens `/events` with its remote IP, new TV count, and reported app version. */
+    @Volatile var onTvClientConnected: ((peerHost: String?, count: Int, version: String?) -> Unit)? = null
+
+    /** Called on subtitle frame delivery to non-viewer TV clients (true = at least one write succeeded, false = write failed). */
+    @Volatile var onTvDelivery: ((ok: Boolean, clientCount: Int) -> Unit)? = null
+
     /** Altyazı ve temizleme olayları gönderildiği anda buraya da verilir (telefon ekranındaki görünüm için). */
     @Volatile var onEvent: ((SubtitleEvent) -> Unit)? = null
 
@@ -552,7 +558,9 @@ class SubtitleServer(
             write(client, head.toString())
             count
         }
+        val peerHost = if (!viewer) socket.inetAddress?.hostAddress else null
         onClientsChanged?.invoke(count)
+        if (!viewer) onTvClientConnected?.invoke(peerHost, count, version)
         // İstemci bağlantıyı kapatınca okuma biter ve listeden çıkarılır.
         try {
             val input = socket.getInputStream()
@@ -582,7 +590,20 @@ class SubtitleServer(
         val targets = synchronized(lock) { clients.filter { toTvs || it.viewer } }
         if (targets.isEmpty()) return
         try {
-            sender.execute { for (client in targets) if (!write(client, frame)) remove(client) }
+            sender.execute {
+                var tvOk = 0
+                var tvFail = 0
+                for (client in targets) {
+                    val sent = write(client, frame)
+                    if (!sent) remove(client)
+                    if (subtitle && !client.viewer) {
+                        if (sent) tvOk++ else tvFail++
+                    }
+                }
+                if (subtitle && (tvOk > 0 || tvFail > 0)) {
+                    onTvDelivery?.invoke(tvFail == 0 && tvOk > 0, tvOk)
+                }
+            }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
         }
     }

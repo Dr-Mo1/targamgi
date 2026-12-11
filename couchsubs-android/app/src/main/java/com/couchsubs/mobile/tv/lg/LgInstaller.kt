@@ -295,25 +295,25 @@ class LgInstaller(
 
     /** TV'deki CouchSubs [version]'dan eskiyse ya da yoksa [ipk]'yı kurar, sonra uygulamayı açar. */
     fun ensureInstalled(ipk: ByteArray, packageName: String, version: String): Result {
-        log.write("--- LG kurulumu (telefon) başlıyor: paket $packageName")
+        log.write("--- بدء تثبيت إل جي (من الهاتف): الحزمة $packageName")
         try {
             progress(InstallStep.CONNECTING)
             val onTv = installedVersion()
-            log.write("TV'deki CouchSubs: ${onTv ?: "yok"}")
+            log.write("الإصدار المثبّت على التلفزيون: ${onTv ?: "غير مثبّت"}")
             if (onTv != null && !SamsungDiagnostics.isNewer(version, onTv)) {
                 launch()
                 return Result(onTv, false)
             }
             progress(InstallStep.INSTALLING)
             install(ipk, packageName, version)
-            log.write("Kurulum tamam.")
+            log.write("اكتمل التثبيت بنجاح.")
             launch()
             return Result(version, true)
         } catch (error: LgInstallException) {
-            log.write("HATA ${error.error}: ${error.detail}")
+            log.write("خطأ ${error.error}: ${error.detail}")
             throw error
         } catch (error: IOException) {
-            log.write("Bağlantı koptu: $error")
+            log.write("انقطع الاتصال: $error")
             throw LgInstallException(LgInstallError.CONNECTION_LOST, error.message ?: error.javaClass.simpleName)
         }
     }
@@ -333,7 +333,7 @@ class LgInstaller(
             throw LgInstallException(LgInstallError.INSTALL_FAILED, "وصلت الحزمة إلى التلفزيون ناقصة أو تالفة: $size/${ipk.size} بايت")
 
         val response = shell.run(installCommand(remote, installTimeoutSeconds), null)
-        log.write("Kurulum yanıtı (${response.status}):\n${response.output.trim()}")
+        log.write("رد التثبيت (${response.status}):\n${response.output.trim()}")
         val outcome = parseInstallReplies(response.output)
         if (outcome.failed) {
             remove(remote)
@@ -359,9 +359,9 @@ class LgInstaller(
     private fun launch() {
         progress(InstallStep.LAUNCHING)
         try {
-            log.write("Uygulama açılıyor: ${shell.run(launchCommand(), null).output.trim()}")
+            log.write("فتح التطبيق على التلفزيون: ${shell.run(launchCommand(), null).output.trim()}")
         } catch (error: IOException) {
-            log.write("Uygulama açılamadı (kurulum yine tamam): ${error.message}")
+            log.write("تعذّر فتح التطبيق تلقائيًا (اكتمل التثبيت): ${error.message}")
         }
     }
 

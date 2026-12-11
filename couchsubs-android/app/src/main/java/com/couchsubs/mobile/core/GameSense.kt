@@ -93,6 +93,19 @@ class GameSense {
     }
 
     /**
+     * Restores the console's last chosen game across app restarts as [Source.REMEMBERED] when nothing is active yet.
+     * Prevents the 2-minute game prompt from popping up repeatedly and risking an accidental switch (e.g. GTA V vs VI).
+     */
+    fun restoreRemembered(name: String?) = synchronized(lock) {
+        if (console != null || chosen != null) return
+        val restored = RunningGame.named(name) ?: return
+        chosen = restored
+        chosenWhileRunning = true
+        carried = true
+        asked = true
+    }
+
+    /**
      * Yeni çeviri oturumu: paket penceresi ve soru sıfırlanır; kullanıcının seçimi uygulama açık kaldıkça kalır. Önceki
      * oturumda yapılan seçim bu oturumda [Source.REMEMBERED] olur; çeviri dururken yapılan seçim (Ayarlar'da oyun profili
      * seçildi) bu oturum içindir, [Source.USER] kalır.

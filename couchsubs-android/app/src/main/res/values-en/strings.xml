@@ -459,6 +459,8 @@
     <string name="tvinstall_dev_on">Developer mode is on</string>
     <string name="tvinstall_dev_off">Developer mode is off</string>
     <string name="tvinstall_dev_other_ip">Host PC IP belongs to another device: %1$s</string>
+    <string name="tvinstall_dev_reversed_ip">Host PC IP is reversed (%1$s). Enter the 4 boxes in order: %2$s, %3$s, %4$s, %5$s</string>
+    <string name="tvinstall_ip_boxes_order_hint">Enter the 4 boxes in order from left to right: %1$s, then %2$s, then %3$s, then %4$s.</string>
     <string name="tvinstall_steps_title">Turn on developer mode on the TV</string>
     <string name="tvinstall_step1">1. On the TV, open Apps.</string>
     <string name="tvinstall_step2">2. Press 1 2 3 4 5 on the remote (or type 12345 on the on-screen keypad). The Developer mode window opens. On some new models this works on Apps › App Settings.</string>
@@ -489,12 +491,17 @@
     <string name="tvinstall_signin_loading_hint">If the page doesn\'t appear, tap Open in browser above to sign in in your phone\'s browser.</string>
     <string name="tvinstall_signin_failed">Samsung\'s sign-in page didn\'t open</string>
     <string name="tvinstall_signin_failed_hint">You can try again, or sign in in your phone\'s browser. When you\'re done, come back to the translation app; the install continues by itself.</string>
+    <string name="tvinstall_signin_google_banner">Signing in with a Samsung email and password works best. Google sign-in does not work inside the app and may show a 404 page in the browser; if so, create a Samsung account or set a password for your email, then sign in here.</string>
+    <string name="tvinstall_signin_google_blocked">Sign in with Google is blocked inside the app and may return a 404 page in the browser. Try Open in browser, or create a free Samsung account with email and password and sign in here.</string>
+    <string name="tvinstall_signin_404_notice">Samsung\'s sign-in page returned 404 (common when using Google sign-in). Create a free Samsung account with email and password or set a password for your account, then sign in with email and password.</string>
+    <string name="tvinstall_signin_create_account">Create Samsung email account</string>
     <string name="webview_out_of_memory">The phone ran out of memory for the in-app browser. Close apps running in the background and try again, or sign in in your browser.</string>
     <string name="tvinstall_maintenance">If the TV shows “Server under maintenance”, it cannot reach Samsung\'s servers: check the TV\'s internet connection and its date and time, restart the TV and try again.</string>
     <string name="tvinstall_err_unreachable">Set Host PC IP to %1$s on the TV and restart it fully.</string>
     <string name="tvinstall_err_other_network">Connect the TV (%1$s) and phone (%2$s) to the same network, update Host PC IP and restart the TV.</string>
     <string name="tvinstall_err_not_restarted">Host PC IP is correct (%1$s); restart the TV until the Samsung logo appears, then retry.</string>
     <string name="tvinstall_err_other_ip">The TV\'s Host PC IP is %1$s, but this phone\'s address is %2$s. In the TV\'s Developer mode window, set Host PC IP to %2$s, then restart the TV fully (hold the power button until the Samsung logo appears, about 5 seconds).</string>
+    <string name="tvinstall_err_reversed_ip">The TV\'s Host PC IP is typed backwards (%1$s). On an Arabic TV, the boxes run right-to-left: enter %2$s in the rightmost box first, then %3$s, then %4$s, then %5$s in the leftmost box, and restart the TV fully.</string>
     <string name="tvinstall_err_dev_off">Developer mode is off on the TV. Turn it on with the steps above, type this phone\'s address (%1$s) as Host PC IP, then restart the TV fully (hold the power button until the Samsung logo appears, about 5 seconds).</string>
     <string name="tvinstall_err_too_old">This Samsung TV is too old for the translation app (2016 models and later are supported).</string>
     <string name="tvinstall_err_login">Samsung sign-in did not complete. Try again and finish signing in on the page that opens.</string>
@@ -1146,4 +1153,16 @@
     <string name="remote_preview_line_4">The road ahead is dangerous.</string>
     <string name="remote_preview_line_5">Wait! Who are you?</string>
     <!-- Accurate TV placement + phone remote screen (end) -->
+    <!-- On-device fallback & pack-skip guards (begin) -->
+    <string name="fallback_notice_free_engine">Translation is using the free on-device engine, which has much lower quality. For accurate subtitles, switch the engine to SubTV Server in Settings.</string>
+    <string name="fallback_notice_temporary">Could not reach the translation server temporarily; using on-device translation until the connection returns.</string>
+    <string name="fallback_notice_byok_key">Your personal engine key is invalid or over quota; using on-device translation temporarily. You can switch to SubTV Server in Settings.</string>
+    <string name="fallback_notice_missing_key">No key is saved for the selected engine; using on-device translation. Add a key or choose SubTV Server in Settings.</string>
+    <string name="fallback_notice_missing_local">No local model server is configured; using on-device translation.</string>
+    <string name="pack_skip_game_mismatch">The ready-made %1$s pack is paused because the selected game is %2$s.</string>
+    <string name="pack_skip_switch_button">Switch to %1$s</string>
+    <string name="settings_key_missing_server_fallback">No personal key is saved; the app will use SubTV Server automatically until you save your key.</string>
+    <string name="settings_engine_free_warning">The free engine runs on your device with much lower quality than SubTV Server. SubTV Server is recommended.</string>
+    <string name="game_pack_ready_tag">Pack ready</string>
+    <!-- On-device fallback & pack-skip guards (end) -->
 </resources>

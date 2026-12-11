@@ -64,7 +64,7 @@ object SamsungDiagnostics {
 
     /** Kullanıcıya gösterilecek kısa ayrıntı: TV'nin hata satırı, yoksa çıktının sonu. */
     fun summary(log: String?): String {
-        if (log.isNullOrBlank()) return "TV yanıt vermedi"
+        if (log.isNullOrBlank()) return "لم يستجب التلفزيون"
         val lines = log.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         val key = lines.filter { line ->
             listOf("fail", "error", "reason", "not match", "space").any { line.contains(it, ignoreCase = true) }

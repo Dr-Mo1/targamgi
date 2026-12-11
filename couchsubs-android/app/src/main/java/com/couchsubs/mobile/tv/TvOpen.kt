@@ -5,6 +5,13 @@ import com.couchsubs.mobile.R
 import com.couchsubs.mobile.tv.android.AndroidInstallError
 import com.couchsubs.mobile.tv.android.AndroidInstallException
 
+/** Result of comparing the saved TV IPv4 address against the phone's real Wi-Fi/Ethernet subnet. */
+enum class TvNetworkDecision(val label: String) {
+    SAME("same"),
+    OTHER("other"),
+    UNKNOWN("unknown"),
+}
+
 /**
  * Çeviri başlayınca TV uygulamasını kendiliğinden açma neden olmadı (son deneme). Ana ekranda TV uygulaması bağlı değilken
  * tek satırla söylenir. Windows (TvOpenProblem) ve Mac/iPhone'daki (TVOpenProblem) ile aynı. Eskiden açma sessizce
@@ -43,12 +50,40 @@ enum class TvOpenProblem {
             if (brand == TvBrand.ANDROID_TV) R.string.tv_open_on_tv_android else R.string.tv_open_on_tv_app_list
 
         /**
-         * The TV was saved at an address outside this phone's /24 network: the phone moved to another Wi-Fi (DocMo,
-         * 29 Kas: the card gave no reason). ponytail: assumes /24 home networks like [com.couchsubs.mobile.remoteplay.ConsoleDiscovery.subnetAddresses].
+         * Compares the saved TV host against the phone's real LAN IPv4 and CIDR prefix length.
+         * Returns [TvNetworkDecision.OTHER] only when both are valid private IPv4 addresses, [prefixLength] is a valid
+         * LAN prefix (8..30), and they fall in different subnets — never on missing Wi-Fi, non-IP hostnames, or /32 tunnels.
          */
-        fun otherNetwork(tvHost: String, phoneAddress: String?): Boolean =
-            phoneAddress != null && com.couchsubs.mobile.remoteplay.ConsoleDiscovery.isPrivate(tvHost) &&
-                tvHost.substringBeforeLast('.') != phoneAddress.substringBeforeLast('.')
+        fun networkDecision(tvHost: String?, phoneAddress: String?, prefixLength: Int = 24): TvNetworkDecision {
+            val tv = tvHost?.trim().orEmpty()
+            val phone = phoneAddress?.trim().orEmpty()
+            if (tv.isEmpty() || phone.isEmpty()) return TvNetworkDecision.UNKNOWN
+            if (prefixLength !in 8..30) return TvNetworkDecision.UNKNOWN
+            if (!com.couchsubs.mobile.remoteplay.ConsoleDiscovery.isPrivate(tv) ||
+                !com.couchsubs.mobile.remoteplay.ConsoleDiscovery.isPrivate(phone)
+            ) return TvNetworkDecision.UNKNOWN
+            val same = com.couchsubs.mobile.remoteplay.ConsoleDiscovery.sameSubnet(tv, phone, prefixLength)
+                ?: return TvNetworkDecision.UNKNOWN
+            return if (same) TvNetworkDecision.SAME else TvNetworkDecision.OTHER
+        }
+
+        fun networkDecision(tvHost: String?, phone: com.couchsubs.mobile.remoteplay.LocalIpv4): TvNetworkDecision =
+            networkDecision(tvHost, phone.address, phone.prefixLength)
+
+        fun networkDecisionFor(tvHost: String?, phone: com.couchsubs.mobile.remoteplay.LocalIpv4?): TvNetworkDecision =
+            if (phone == null) TvNetworkDecision.UNKNOWN else networkDecision(tvHost, phone.address, phone.prefixLength)
+
+        /**
+         * True only when the saved TV IP is definitely outside the phone's real LAN subnet ([prefixLength], default /24).
+         */
+        fun otherNetwork(tvHost: String, phoneAddress: String?, prefixLength: Int = 24): Boolean =
+            networkDecision(tvHost, phoneAddress, prefixLength) == TvNetworkDecision.OTHER
+
+        fun otherNetwork(tvHost: String, phone: com.couchsubs.mobile.remoteplay.LocalIpv4): Boolean =
+            networkDecision(tvHost, phone) == TvNetworkDecision.OTHER
+
+        fun isOtherNetwork(tvHost: String?, phone: com.couchsubs.mobile.remoteplay.LocalIpv4?): Boolean =
+            networkDecisionFor(tvHost, phone) == TvNetworkDecision.OTHER
 
         /** Otomatik açmanın neden olmadığı (bilinmiyorsa null). */
         fun reason(problem: TvOpenProblem?): Int? = when (problem) {

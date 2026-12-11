@@ -164,7 +164,7 @@ class SdbConnection private constructor(private val socket: Socket, private val 
                     AUTH_PUBLICKEY -> send(SdbFrame(SdbFrame.AUTH, AUTH_PUBLICKEY, 0, key.publicKeyPayload()))
                     else -> throw IOException("sdb: نوع AUTH غير معروف ${reply.arg0}")
                 }
-                else -> throw IOException("sdb: CNXN ya da AUTH bekleniyordu")
+                else -> throw IOException("sdb: كان متوقعًا رد CNXN أو AUTH")
             }
         }
     }

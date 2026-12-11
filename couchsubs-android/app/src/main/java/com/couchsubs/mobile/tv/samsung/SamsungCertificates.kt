@@ -61,17 +61,17 @@ class SigningProfile(val directory: File) {
     }
 
     fun describe(now: Date, duid: String): String {
-        if (!exists) return "yok"
+        if (!exists) return "غير موجودة"
         return try {
             val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
             val author = author()
             val distributor = distributor()
-            val state = if (!isFor(duid)) "başka TV'nin" else if (isValid(now)) "geçerli" else "süresi dolmuş"
-            "$state; yazar ${format.format(author.notBefore)}–${format.format(author.notAfter)} UTC, " +
-                "dağıtıcı ${format.format(distributor.notBefore)}–${format.format(distributor.notAfter)} UTC, " +
-                "dağıtıcıyı veren ${distributor.issuerX500Principal.name}"
+            val state = if (!isFor(duid)) "لتلفزيون آخر" else if (isValid(now)) "صالحة" else "منتهية الصلاحية"
+            "$state؛ المؤلف ${format.format(author.notBefore)}–${format.format(author.notAfter)} UTC، " +
+                "الموزّع ${format.format(distributor.notBefore)}–${format.format(distributor.notAfter)} UTC، " +
+                "المُصدِر ${distributor.issuerX500Principal.name}"
         } catch (error: Exception) {
-            "okunamadı (${error.message})"
+            "تعذّرت القراءة (${error.message})"
         }
     }
 
@@ -188,7 +188,7 @@ class SamsungCertificates(private val http: HttpPost = UrlConnectionPost, privat
         // Eski TV'ler (Tizen 4 ve öncesi) için cihaz profili; yenilerde kullanılmaz ama saklanır.
         val deviceProfile = post(DISTRIBUTOR_PROFILE_URL, requestBody(account, distributorCsr, "distributor.csr", distributor = true))
         val distributor = post(DISTRIBUTOR_URL, requestBody(account, distributorCsr, "distributor.csr", distributor = true))
-        profile.save(key.private, issued(author, "yazar").encoded, issued(distributor, "dağıtıcı").encoded, deviceProfile, duid)
+        profile.save(key.private, issued(author, "المؤلف").encoded, issued(distributor, "الموزّع").encoded, deviceProfile, duid)
         return profile
     }
 
@@ -197,16 +197,16 @@ class SamsungCertificates(private val http: HttpPost = UrlConnectionPost, privat
         val reply = try {
             http.post(url, body.contentType, body.build())
         } catch (error: IOException) {
-            log("Sertifika sunucusuna ulaşılamadı ($step): $error")
+            log("تعذّر الوصول إلى خادم الشهادات ($step): $error")
             throw SamsungInstallException(SamsungInstallError.CERTIFICATE_FAILED,
                 "تعذّر الوصول إلى خادم شهادات Samsung (${URL(url).host}): ${error.message}")
         }
-        log("Sertifika sunucusu $step: ${reply.status} ${reply.reason}, ${reply.body.size} bayt")
+        log("خادم الشهادات $step: ${reply.status} ${reply.reason}، ${reply.body.size} بايت")
         if (reply.status !in 200..299) {
             val text = serverError(reply.body)
-            log("Sertifika sunucusunun yanıtı: $text")
+            log("رد خادم الشهادات: $text")
             throw SamsungInstallException(SamsungInstallError.CERTIFICATE_FAILED,
-                "Samsung sertifika sunucusu $step: ${reply.status} ${reply.reason} $text".trim())
+                "خادم شهادات سامسونج $step: ${reply.status} ${reply.reason} $text".trim())
         }
         return reply.body
     }
@@ -216,8 +216,8 @@ class SamsungCertificates(private val http: HttpPost = UrlConnectionPost, privat
         readCertificate(data)
     } catch (error: Exception) {
         val text = serverError(data)
-        log("Samsung'un $kind sertifikası okunamadı (${error.message}); yanıt: $text")
-        throw SamsungInstallException(SamsungInstallError.CERTIFICATE_FAILED, "Samsung $kind sertifikası vermedi: $text")
+        log("تعذّرت قراءة شهادة $kind من سامسونج (${error.message})؛ الرد: $text")
+        throw SamsungInstallException(SamsungInstallError.CERTIFICATE_FAILED, "لم تُصدر سامسونج شهادة $kind: $text")
     }
 }
 

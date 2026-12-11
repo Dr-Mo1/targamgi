@@ -97,7 +97,7 @@ class SamsungInstallerTest {
         assertTrue(summary.contains("install failed[118, -22]"))
         assertTrue(summary.contains("Security error"))
         assertFalse(summary.contains("Push complete"))
-        assertEquals("TV yanıt vermedi", SamsungDiagnostics.summary(" "))
+        assertEquals("لم يستجب التلفزيون", SamsungDiagnostics.summary(" "))
     }
 
     @Test
@@ -207,7 +207,7 @@ class SamsungInstallerTest {
         assertEquals(2, tv.installs)
         assertEquals(1, prepared)
         assertTrue(tv.commands.isEmpty())
-        assertTrue(log.file!!.readText().contains("eski kopya kaldırılmıyor"))
+        assertTrue(log.file!!.readText().contains("لن تُحذف النسخة القديمة"))
 
         val lean = FakeTv(bare118, success)
         SamsungInstaller.installWithRecovery(lean, {}, InstallLog(null), { "yalın paket" }, keepExisting = true)

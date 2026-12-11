@@ -53,7 +53,7 @@ class MovedConsoleTest {
             val message = Regex("<string name=\"$name\">(.*)</string>").find(strings)!!.groupValues[1]
             assertTrue("$name: on, not in rest mode", message.contains("يعمل") && message.contains("وضع الراحة"))
             assertTrue("$name: same Wi-Fi", message.contains("واي فاي نفسها"))
-            assertTrue("$name: Remote Play", message.contains("التشغيل عن بُعد") && message.contains("مفعّل"))
+            assertTrue("$name: Remote Play", message.contains("اللعب عن بُعد") && message.contains("مفعّل"))
         }
     }
 }

@@ -87,16 +87,16 @@ class SamsungInstaller(
         fun installWithRecovery(tv: SamsungTvShell, progress: (InstallStep) -> Unit, log: InstallLog, alternative: (() -> String?)? = null,
                                 keepExisting: Boolean = false) {
             val output = tv.install()
-            log.write("vd_appinstall çıktısı:\n${output.trim()}")
+            log.write("مخرجات التثبيت (vd_appinstall):\n${output.trim()}")
             val problem = SamsungDiagnostics.classify(output)
             if (problem == InstallProblem.NONE) return
-            log.write("Kurulum başarısız: $problem")
+            log.write("فشل التثبيت: $problem")
             if (keepExisting && SamsungDiagnostics.removingOldCopyMayHelp(problem)) {
-                log.write("TV'de CouchSubs var ya da liste okunamadı (elle kurulmuş olabilir); eski kopya kaldırılmıyor.")
+                log.write("يوجد تطبيق مثبّت على التلفزيون أو تعذّرت قراءة القائمة؛ لن تُحذف النسخة القديمة.")
                 val kept = if (problem == InstallProblem.OTHER) alternative?.invoke() else null
                 if (kept != null) {
                     val second = tv.install()
-                    log.write("İkinci deneme ($kept) vd_appinstall çıktısı:\n${second.trim()}")
+                    log.write("المحاولة الثانية ($kept) مخرجات التثبيت:\n${second.trim()}")
                     val secondProblem = SamsungDiagnostics.classify(second)
                     if (secondProblem == InstallProblem.NONE) return
                     throw SamsungInstallException(SamsungDiagnostics.toError(secondProblem), SamsungDiagnostics.summary(second))
@@ -117,17 +117,17 @@ class SamsungInstaller(
                 }
                 return removal.toString().trim()
             }
-            log.write("Eski kopya kaldırıldı mı:\n${remove()}")
+            log.write("محاولة إزالة النسخة القديمة:\n${remove()}")
             val retry = tv.install()
-            log.write("İkinci deneme vd_appinstall çıktısı:\n${retry.trim()}")
+            log.write("المحاولة الثانية — مخرجات التثبيت:\n${retry.trim()}")
             val retryProblem = SamsungDiagnostics.classify(retry)
             if (retryProblem == InstallProblem.NONE) return
             // TV iki kez de sebep söylemediyse (yalın [118]) ve başka biçimde hazırlanabilen paket varsa onunla bir kez daha.
             val label = if (problem == InstallProblem.OTHER && retryProblem == InstallProblem.OTHER) alternative?.invoke() else null
             if (label != null) {
-                log.write("Eski kopya kaldırıldı mı:\n${remove()}")
+                log.write("محاولة إزالة النسخة القديمة:\n${remove()}")
                 val last = tv.install()
-                log.write("Üçüncü deneme ($label) vd_appinstall çıktısı:\n${last.trim()}")
+                log.write("المحاولة الثالثة ($label) — مخرجات التثبيت:\n${last.trim()}")
                 val lastProblem = SamsungDiagnostics.classify(last)
                 if (lastProblem == InstallProblem.NONE) return
                 throw SamsungInstallException(SamsungDiagnostics.toError(lastProblem), SamsungDiagnostics.summary(last))
@@ -146,20 +146,20 @@ class SamsungInstaller(
      * @param wgt İmzasız paket (uygulamayla gelir).
      */
     fun ensureInstalled(wgt: () -> ByteArray, version: String?): Result {
-        log.write("--- Samsung kurulumu (telefon) başlıyor: TV $host, paket $version")
+        log.write("--- بدء تثبيت سامسونج (من الهاتف): التلفزيون $host، الحزمة $version")
         try {
             val result = installCore(wgt, version)
-            log.write(if (result.installed) "Kurulum tamam." else "TV'de ${result.version} sürümü var; kurulum gerekmedi.")
+            log.write(if (result.installed) "اكتمل التثبيت بنجاح." else "الإصدار ${result.version} مثبّت بالفعل على التلفزيون؛ لا يلزم التثبيت.")
             return result
         } catch (error: SamsungInstallException) {
-            log.write("HATA ${error.error}: ${error.detail}")
+            log.write("خطأ ${error.error}: ${error.detail}")
             throw error
         } catch (error: IOException) {
             // Adımların arasında TV bağlantıyı kapattı ya da yanıt vermedi: genel "kurulamadı"ya düşmesin.
-            log.write("Bağlantı koptu: $error")
+            log.write("انقطع الاتصال: $error")
             throw SamsungInstallException(SamsungInstallError.CONNECTION_LOST, error.message ?: error.javaClass.simpleName)
         } catch (error: Exception) {
-            log.write("Beklenmeyen hata: $error")
+            log.write("خطأ غير متوقع: $error")
             throw error
         }
     }
@@ -173,15 +173,15 @@ class SamsungInstaller(
      * cihazınsa false.
      */
     fun openApp(): Boolean {
-        log.write("--- Samsung: TV uygulaması bağlı değil, açılıyor (TV $host)")
+        log.write("--- سامسونج: تطبيق التلفزيون غير متصل، جارٍ فتحه (التلفزيون $host)")
         return try {
             connect().use { device ->
                 val reply = device.shell("0 was_execute $APP_ID")
-                log.write("Uygulama açılıyor: ${reply.trim()}")
+                log.write("فتح التطبيق: ${reply.trim()}")
                 sdbLaunched(reply)
             }
         } catch (error: Exception) {
-            log.write("Uygulama açılamadı: ${error.message}")
+            log.write("تعذّر فتح التطبيق: ${error.message}")
             false
         }
     }
@@ -193,9 +193,9 @@ class SamsungInstaller(
             val capabilities = device.capability()
             val platform = capabilities["platform_version"]?.trim() ?: ""
             val toolPath = capabilities["sdk_toolpath"]?.trim()?.takeIf { it.isNotEmpty() } ?: "/opt/usr/apps/tmp"
-            log.write("TV: Tizen ${platform.ifEmpty { "?" }}, sdk_toolpath $toolPath")
+            log.write("التلفزيون: Tizen ${platform.ifEmpty { "?" }}، مسار الأدوات $toolPath")
             if (isTooOld(platform)) throw SamsungInstallException(SamsungInstallError.TOO_OLD, "Tizen $platform")
-            if (platform.isNotEmpty() && SamsungDiagnostics.isNewer("5.0", platform)) log.write("Tizen $platform: 2016–2018 TV si, destek deneysel.")
+            if (platform.isNotEmpty() && SamsungDiagnostics.isNewer("5.0", platform)) log.write("Tizen $platform: موديل 2016–2018، الدعم تجريبي.")
 
             val onTv = readInstalledVersion(device)
             // "CouchSubs yok" ile "liste okunamadı" ayrılsın (Tizen 2.x'te okunamayan listede kopya kaldırılmaz).
@@ -204,21 +204,21 @@ class SamsungInstaller(
                 launch(device)
                 return Result(onTv, false)
             }
-            log.write(if (onTv == null) "TV'de CouchSubs görünmüyor; kuruluyor." else "TV'de $onTv var, ${version ?: "yeni sürüm"} kuruluyor.")
+            log.write(if (onTv == null) "تطبيق التلفزيون غير مثبّت؛ جارٍ التثبيت." else "المثبّت على التلفزيون $onTv، جارٍ تثبيت ${version ?: "إصدار جديد"}.")
 
             val duid = readDuid(device)
-            log.write("DUID: $duid")
+            log.write("معرّف التلفزيون (DUID): $duid")
             var profile = profileFor(duid)
-            log.write("Kayıtlı sertifika: ${profile.describe(Date(), duid)}")
+            log.write("الشهادة المحفوظة: ${profile.describe(Date(), duid)}")
             if (!profile.isValid() || !profile.isFor(duid)) {
                 val login = signIn ?: throw SamsungInstallException(SamsungInstallError.LOGIN_FAILED, "يلزم تسجيل الدخول")
                 progress(InstallStep.SIGN_IN)
-                log.write("Samsung hesabıyla giriş bekleniyor.")
+                log.write("في انتظار تسجيل الدخول بحساب سامسونج.")
                 val account = login()
-                log.write("Samsung girişi tamam; sertifika isteniyor.")
+                log.write("اكتمل تسجيل الدخول إلى سامسونج؛ جارٍ طلب الشهادة.")
                 progress(InstallStep.CERTIFICATE)
                 profile = certificates.create(duid, account, profile)
-                log.write("Yeni sertifika: ${profile.describe(Date(), duid)}")
+                log.write("الشهادة الجديدة: ${profile.describe(Date(), duid)}")
             }
 
             if (needsDeviceProfile(platform)) pushDeviceProfile(device, profile, toolPath)
@@ -234,11 +234,11 @@ class SamsungInstaller(
             val original = wgt()
             val signed = if (legacy) {
                 sign(LegacyTizenPackage.adapt(original)).also {
-                    log.write("Tizen $platform: paketten network.public izni ve ultra geniş ekran ayarı çıkarıldı (#621).")
-                    log.write("Tizen $platform: imza SHA-256 ile üretildi (rsa-sha256, sha256 özet; yeni TV'lerde SHA-512).")
+                    log.write("Tizen $platform: تم تكييف الحزمة للموديلات القديمة.")
+                    log.write("Tizen $platform: تم التوقيع بخوارزمية SHA-256.")
                 }
             } else sign(original)
-            log.write("Paket imzalandı (${signed.size} bayt).")
+            log.write("تم توقيع الحزمة (${signed.size} بايت).")
             progress(InstallStep.INSTALLING)
             try {
                 val shell = SdbShell(device, signed, toolPath)
@@ -247,22 +247,22 @@ class SamsungInstaller(
                     {
                         shell.signed = sign(LegacyTizenPackage.adapt(original, lean = true))
                         lean = true
-                        log.write("Tizen $platform: yalın paket hazırlandı (${LegacyTizenPackage.LEAN_REMOVED} de çıkarıldı), imza SHA-256.")
-                        "yalın paket"
+                        log.write("Tizen $platform: تم تجهيز الحزمة المبسّطة بتوقيع SHA-256.")
+                        "حزمة مبسّطة"
                     }
                 }
                 installWithRecovery(shell, progress, log, alternative, keepExisting = legacy && (onTv != null || !listRead))
-                if (legacy) log.write("Tizen $platform: ${if (lean) "yalın paket" else "tam paket"} SHA-256 imzayla kuruldu.")
+                if (legacy) log.write("Tizen $platform: تم تثبيت ${if (lean) "الحزمة المبسّطة" else "الحزمة الكاملة"} بتوقيع SHA-256.")
             } catch (error: SamsungInstallException) {
                 if (error.error == SamsungInstallError.CERTIFICATE_REJECTED) {
                     // TV bu sertifikayı kabul etmiyor; bir sonraki denemede Samsung'dan yenisi istensin.
                     profile.discard()
-                    log.write("Kayıtlı sertifika bırakıldı; bir sonraki denemede yenisi alınacak.")
+                    log.write("تم إلغاء الشهادة المحفوظة؛ ستُطلب شهادة جديدة في المحاولة القادمة.")
                 }
                 if (!legacy || onTv == null) throw error
                 // Tizen 2.x: TV'deki kopya (ör. Tizen Studio ile elle kurulmuş) yerinde; yeni paket kurulamadı diye
                 // çalışan uygulama "kurulamadı" gösterilmez, o açılır (#638).
-                log.write("Tizen $platform: yeni paket kurulamadı (${error.error}); TV'deki CouchSubs $onTv korunuyor ve açılıyor.")
+                log.write("Tizen $platform: تعذّر تثبيت الحزمة الجديدة (${error.error})؛ سيتم الإبقاء على الإصدار $onTv وفتحه.")
                 launch(device)
                 return Result(onTv, false)
             }
@@ -283,10 +283,10 @@ class SamsungInstaller(
         val listing = device.shell("0 vd_applist")
         lastListRead = true
         SamsungDiagnostics.installedVersion(listing).also {
-            log.write("vd_applist: ${if (it == null) "CouchSubs yok" else "CouchSubs $it"} (${listing.length} karakter)")
+            log.write("قائمة تطبيقات التلفزيون (vd_applist): ${if (it == null) "غير مثبّت" else "الإصدار $it"} (${listing.length} حرف)")
         }
     } catch (error: IOException) {
-        log.write("vd_applist okunamadı: ${error.message}")
+        log.write("تعذّرت قراءة قائمة تطبيقات التلفزيون (vd_applist): ${error.message}")
         null
     }
 
@@ -294,29 +294,29 @@ class SamsungInstaller(
     private fun launch(device: SdbConnection) {
         progress(InstallStep.LAUNCHING)
         try {
-            log.write("Uygulama açılıyor: ${device.shell("0 was_execute $APP_ID").trim()}")
+            log.write("فتح التطبيق على التلفزيون: ${device.shell("0 was_execute $APP_ID").trim()}")
         } catch (error: IOException) {
-            log.write("Uygulama açılamadı (kurulum yine tamam): ${error.message}")
+            log.write("تعذّر فتح التطبيق تلقائيًا (اكتمل التثبيت): ${error.message}")
         }
     }
 
     /** Tizen 3.0–4.0: sertifika alınırken saklanan cihaz profili TV'nin `sdk_toolpath` klasörüne gönderilir. */
     private fun pushDeviceProfile(device: SdbConnection, profile: SigningProfile, toolPath: String) {
         if (!profile.deviceProfileFile.exists()) {
-            log.write("Cihaz profili (device-profile.xml) yok; gönderilmeden kuruluyor.")
+            log.write("ملف تعريف الجهاز (device-profile.xml) غير موجود؛ جارٍ المتابعة بدونه.")
             return
         }
         val remote = "$toolPath/device-profile.xml"
         try {
             device.push(profile.deviceProfileFile.readBytes(), remote)
-            log.write("Cihaz profili gönderildi: $remote")
+            log.write("تم إرسال ملف تعريف الجهاز: $remote")
         } catch (error: IOException) {
-            log.write("Cihaz profili gönderilemedi ($remote): ${error.message}")
+            log.write("تعذّر إرسال ملف تعريف الجهاز ($remote): ${error.message}")
         }
     }
 
     private fun connect(): SdbConnection = try {
-        SdbConnection.connect(host, adbKey()).also { log.write("sdb bağlantısı kuruldu ($host:${SdbConnection.PORT}).") }
+        SdbConnection.connect(host, adbKey()).also { log.write("تم الاتصال بالتلفزيون عبر sdb ($host:${SdbConnection.PORT}).") }
     } catch (error: IOException) {
         throw SamsungInstallException(SamsungInstallError.UNREACHABLE, "sdb $host:${SdbConnection.PORT}: ${error.message}")
     }

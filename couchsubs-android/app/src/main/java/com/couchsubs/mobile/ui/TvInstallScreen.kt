@@ -29,6 +29,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -44,6 +46,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -56,11 +59,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -259,8 +266,8 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
                 val refusal = if (error.error != SamsungInstallError.UNREACHABLE) SamsungRefusal.Unknown else withContext(Dispatchers.IO) {
                     SamsungTvInfo.fetch(target)?.let { info ->
                         info.refusal(phoneIp, target).also {
-                            InstallLog(logFile).write("TV 8001: developerMode=${info.developerMode?.let { on -> if (on) "1" else "0" } ?: "?"}, " +
-                                "developerIP=${info.developerIp ?: "?"}, telefon=${phoneIp ?: "?"} → $it")
+                            InstallLog(logFile).write("فحص التلفزيون (8001): وضع المطوّر=${info.developerMode?.let { on -> if (on) "مفعّل" else "متوقف" } ?: "؟"}، " +
+                                "عنوان المضيف=${info.developerIp ?: "؟"}، الهاتف=${phoneIp ?: "؟"} ← $it")
                         }
                     } ?: SamsungTvInfo(null, null, null, null).refusal(phoneIp, target) // 8001 yanıtsızsa yalnız ağ denetlenir.
                 }
@@ -317,20 +324,29 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
         }
         if (manual) TvAddressField(host, { host = it.trim() }, phoneIp)
 
-        // Live checklist: the phone's address in large type, then what the TV tells us (developerState: ✓ only for "on with this address").
+        // Live checklist: the phone's address as 4 separate boxes matching the TV's input layout (right-to-left on Arabic TVs),
+        // plus immediate warning if the TV has the phone IP typed backwards (e.g. 5.100.168.192 vs 192.168.100.5).
         val developerOk = developerState(live, phoneIp)?.second == true
+        val liveReversed = live?.developerMode == true && SamsungTvInfo.isReversedIpv4(live?.developerIp, phoneIp)
         Tile(Modifier.fillMaxWidth()) {
             TileLabel(stringResource(R.string.tvinstall_live_ip_label))
-            Text(phoneIp ?: stringResource(R.string.tvinstall_phone_ip_unknown), style = Tokens.Type.display, color = Tokens.Color.accentText)
+            SamsungPhoneIpBoxes(phoneIp)
             ChecklistRow(live != null, stringResource(R.string.tvinstall_live_found))
             ChecklistRow(developerOk, stringResource(R.string.tvinstall_live_dev))
+            if (liveReversed) {
+                val octets = SamsungTvInfo.ipv4Octets(phoneIp)
+                val reversedIp = live?.developerIp.orEmpty()
+                if (octets != null) {
+                    NoteTile(stringResource(R.string.tvinstall_err_reversed_ip, reversedIp, octets[0], octets[1], octets[2], octets[3]))
+                }
+            }
         }
         if (!developerOk) Tile(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.tvinstall_steps_title), style = Tokens.Type.headline, color = Tokens.Color.text)
             Text(stringResource(R.string.tvinstall_step1), style = Tokens.Type.body, color = Tokens.Color.secondary)
             Text(stringResource(R.string.tvinstall_step2), style = Tokens.Type.body, color = Tokens.Color.secondary)
             Text(stringResource(R.string.tvinstall_step3), style = Tokens.Type.body, color = Tokens.Color.secondary)
-            Text(phoneIp ?: stringResource(R.string.tvinstall_phone_ip_unknown), style = Tokens.Type.title, color = Tokens.Color.accentText)
+            SamsungPhoneIpBoxes(phoneIp)
             Text(stringResource(R.string.tvinstall_step4), style = Tokens.Type.body, color = Tokens.Color.secondary)
             Text(stringResource(R.string.tvinstall_live_restart), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         }
@@ -359,6 +375,53 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
             }
         }
         NeedHelpButton(stringResource(R.string.help_step_tv, brandName(TvBrand.SAMSUNG)), (state as? InstallState.Failed)?.let { failureText(it, phoneIp) })
+    }
+}
+
+/**
+ * Displays the phone's IPv4 address as 4 separate input-like boxes matching Samsung TV's Developer Mode screen:
+ * in Arabic RTL layout, box 1 (e.g. `192`) is placed on the RIGHT through box 4 (`5`) on the LEFT.
+ */
+@Composable
+internal fun SamsungPhoneIpBoxes(phoneIp: String?) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val boxes = SamsungTvInfo.displayBoxes(phoneIp, isRtl = isRtl)
+    val octets = SamsungTvInfo.ipv4Octets(phoneIp)
+    if (boxes == null || octets == null) {
+        Text(phoneIp ?: stringResource(R.string.tvinstall_phone_ip_unknown), style = Tokens.Type.title, color = Tokens.Color.accentText)
+        return
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair)) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                boxes.forEachIndexed { idx, (orderNumber, value) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(Tokens.Radius.inner))
+                            .background(Tokens.Color.raised)
+                            .border(1.dp, Tokens.Color.accent.copy(alpha = 0.45f), RoundedCornerShape(Tokens.Radius.inner))
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(value, style = Tokens.Type.titleNumeric, color = Tokens.Color.accentText, maxLines = 1)
+                        Text(orderNumber.toString(), style = Tokens.Type.captionNumeric, color = Tokens.Color.secondary, maxLines = 1)
+                    }
+                    if (idx < boxes.lastIndex) {
+                        Text(".", style = Tokens.Type.titleNumeric, color = Tokens.Color.secondary)
+                    }
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.tvinstall_ip_boxes_order_hint, octets[0], octets[1], octets[2], octets[3]),
+            style = Tokens.Type.caption,
+            color = Tokens.Color.secondary,
+        )
     }
 }
 
@@ -403,12 +466,17 @@ private fun SamsungSignIn(onClose: () -> Unit) {
     var progress by remember { mutableIntStateOf(0) }
     var visible by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Pair<PsnPageProblem, String?>?>(null) }
+    var googleBlocked by remember { mutableStateOf(false) }
+    var samsung404 by remember { mutableStateOf(false) }
+    var autoOpenedBrowser by remember { mutableStateOf(false) }
     fun fail(problem: PsnPageProblem, detail: String?) {
         Log.w(TAG, "Samsung giriş sayfası açılamadı: $problem ${detail ?: ""}")
         if (failure == null) failure = problem to detail
     }
     fun retry() {
         failure = null
+        googleBlocked = false
+        samsung404 = false
         visible = false
         progress = 0
         attempt++
@@ -419,6 +487,28 @@ private fun SamsungSignIn(onClose: () -> Unit) {
             Box(Modifier.padding(Tokens.Space.screen)) {
                 TopBar(stringResource(R.string.tvinstall_signin_title), onClose = onClose) {
                     GhostButton(stringResource(R.string.tvinstall_signin_browser)) { open(context, SamsungLogin.authorizeUrl) }
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = Tokens.Space.screen, vertical = Tokens.Space.hair),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair),
+            ) {
+                when {
+                    samsung404 -> {
+                        NoteTile(stringResource(R.string.tvinstall_signin_404_notice))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+                            GhostButton(stringResource(R.string.tvinstall_signin_create_account)) { open(context, SamsungLogin.ACCOUNT_HOME_URL) }
+                            GhostButton(stringResource(R.string.tvinstall_signin_browser)) { open(context, SamsungLogin.authorizeUrl) }
+                        }
+                    }
+                    googleBlocked -> {
+                        NoteTile(stringResource(R.string.tvinstall_signin_google_blocked))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+                            GhostButton(stringResource(R.string.tvinstall_signin_browser)) { open(context, SamsungLogin.authorizeUrl) }
+                            GhostButton(stringResource(R.string.tvinstall_signin_create_account)) { open(context, SamsungLogin.ACCOUNT_HOME_URL) }
+                        }
+                    }
+                    else -> NoteTile(stringResource(R.string.tvinstall_signin_google_banner), Tokens.Color.secondary)
                 }
             }
             if (failure == null && progress < 100) LinearProgressIndicator(
@@ -457,7 +547,18 @@ private fun SamsungSignIn(onClose: () -> Unit) {
                                     progress = newProgress
                                 }
                             }
-                            webViewClient = SamsungSignInClient(onVisible = { visible = true }, onFailure = ::fail)
+                            webViewClient = SamsungSignInClient(
+                                onVisible = { visible = true },
+                                onFailure = ::fail,
+                                onGoogleSignIn = {
+                                    googleBlocked = true
+                                    if (!autoOpenedBrowser) {
+                                        autoOpenedBrowser = true
+                                        open(context, SamsungLogin.authorizeUrl)
+                                    }
+                                },
+                                onSamsungNotFound = { samsung404 = true },
+                            )
                             loadUrl(SamsungLogin.authorizeUrl)
                         } ?: android.view.View(viewContext)
                     }, onRelease = { view ->
@@ -502,6 +603,8 @@ private const val SAMSUNG_PAGE_TIMEOUT_MS = 30_000L
 private class SamsungSignInClient(
     private val onVisible: () -> Unit,
     private val onFailure: (PsnPageProblem, String?) -> Unit,
+    private val onGoogleSignIn: () -> Unit = {},
+    private val onSamsungNotFound: () -> Unit = {},
 ) : WebViewClient() {
     private var failed = false
 
@@ -513,6 +616,16 @@ private class SamsungSignInClient(
 
     /** Giriş bitince sayfa telefonun içindeki dinleyiciye (localhost) gönderilir; o adresin hataları giriş hatası değildir. */
     private fun isCallback(url: String) = url.startsWith("http://localhost:${SamsungLogin.CALLBACK_PORT}")
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url?.toString()
+        if (SamsungLogin.isGoogleSignInUrl(url)) {
+            Log.w(TAG, "Samsung Google sign-in intercepted in WebView; redirecting to browser/email guidance")
+            onGoogleSignIn()
+            return true
+        }
+        return false
+    }
 
     override fun onPageCommitVisible(view: WebView, url: String) {
         if (!failed) onVisible()
@@ -529,8 +642,11 @@ private class SamsungSignInClient(
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
         if (!request.isForMainFrame || isCallback(request.url.toString())) return
-        // Samsung'un sayfası 4xx/5xx ile gelirse içeriği yine görünür; yalnız hiç görünmediyse hata sayılır.
+        // Samsung'un sayfası 4xx/5xx ile gelirse içeriği yine görünür; 404 ise Google/e-posta yönlendirmesi gösterilir.
         Log.w(TAG, "Samsung giriş sayfası: HTTP ${response.statusCode} ${request.url.host}")
+        if (SamsungLogin.isSamsungNotFoundError(request.url?.toString(), response.statusCode)) {
+            onSamsungNotFound()
+        }
     }
 
     @SuppressLint("WebViewClientOnReceivedSslError")
@@ -547,12 +663,18 @@ private class SamsungSignInClient(
     }
 }
 
-/** 8001'deki geliştirici modu bilgisi: açık mı, Host PC IP bu telefon mu? */
+/** 8001'deki geliştirici modu bilgisi: açık mı, Host PC IP bu telefon mu (ya da ters mi yazılmış)? */
 @Composable
 private fun developerState(info: SamsungTvInfo?, phoneIp: String?): Pair<String, Boolean>? {
     val mode = info?.developerMode ?: return null
     if (!mode) return stringResource(R.string.tvinstall_dev_off) to false
     val ip = info.developerIp
+    if (ip != null && phoneIp != null && SamsungTvInfo.isReversedIpv4(ip, phoneIp)) {
+        val octets = SamsungTvInfo.ipv4Octets(phoneIp)
+        if (octets != null) {
+            return stringResource(R.string.tvinstall_dev_reversed_ip, ip, octets[0], octets[1], octets[2], octets[3]) to false
+        }
+    }
     if (ip != null && phoneIp != null && ip != phoneIp) return stringResource(R.string.tvinstall_dev_other_ip, ip) to false
     return stringResource(R.string.tvinstall_dev_on) to true
 }
@@ -581,6 +703,14 @@ private fun failureText(failure: InstallState.Failed, phoneIp: String?): String 
         SamsungInstallError.UNREACHABLE -> when (val refusal = failure.refusal) {
             is SamsungRefusal.DifferentNetworks -> context.getString(R.string.tvinstall_err_other_network, refusal.tv, refusal.phone)
             SamsungRefusal.NotRestarted -> context.getString(R.string.tvinstall_err_not_restarted, phoneIp ?: "?")
+            is SamsungRefusal.ReversedHostIp -> {
+                val octets = SamsungTvInfo.ipv4Octets(refusal.phone)
+                if (octets != null) {
+                    context.getString(R.string.tvinstall_err_reversed_ip, refusal.ip, octets[0], octets[1], octets[2], octets[3])
+                } else {
+                    context.getString(R.string.tvinstall_err_other_ip, refusal.ip, refusal.phone)
+                }
+            }
             is SamsungRefusal.OtherHostIp -> context.getString(R.string.tvinstall_err_other_ip, refusal.ip, phoneIp ?: "?")
             SamsungRefusal.DeveloperModeOff -> context.getString(R.string.tvinstall_err_dev_off, phoneIp ?: "?")
             SamsungRefusal.Unknown -> context.getString(R.string.tvinstall_err_unreachable, phoneIp ?: "?")
@@ -615,22 +745,32 @@ private suspend fun findSamsungTvs(phoneIp: String?): List<SamsungCandidate> = w
         .awaitAll().filterNotNull()
 }
 
-/** Telefonun Wi-Fi'daki IPv4 adresi: TV'nin geliştirici modunda Host PC IP olarak yazılır. */
-internal fun phoneAddress(context: Context): String? = try {
-    val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    val networks = connectivity.allNetworks.map { network ->
-        val capabilities = connectivity.getNetworkCapabilities(network)
-        NetworkAddressCandidate(
-            isWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
-            isEthernet = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true,
-            isVpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true,
-            addresses = connectivity.getLinkProperties(network)?.linkAddresses?.map { it.address }.orEmpty(),
-        )
+/** Telefonun Wi-Fi/Ethernet IPv4 adresi ve gerçek alt ağ öneki (/24, /23, /16...); VPN ve hücresel arayüzler atlanır. */
+internal fun phoneLocalNetwork(context: Context): com.couchsubs.mobile.remoteplay.LocalIpv4? {
+    val fromCm = try {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val networks = connectivity?.allNetworks.orEmpty().map { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network)
+            val linkProps = connectivity.getLinkProperties(network)
+            val linkAddresses = linkProps?.linkAddresses.orEmpty()
+            NetworkAddressCandidate(
+                isWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+                isEthernet = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true,
+                isVpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true,
+                addresses = linkAddresses.map { it.address },
+                prefixLengths = linkAddresses.associate { it.address to it.prefixLength },
+                interfaceName = linkProps?.interfaceName,
+            )
+        }
+        phoneLocalNetwork(networks)
+    } catch (_: Exception) {
+        null
     }
-    phoneIpv4Address(networks)
-} catch (error: Exception) {
-    null
+    return fromCm ?: com.couchsubs.mobile.remoteplay.ConsoleDiscovery.localNetwork()
 }
+
+/** Telefonun Wi-Fi'daki IPv4 adresi: TV'nin geliştirici modunda Host PC IP olarak yazılır. */
+internal fun phoneAddress(context: Context): String? = phoneLocalNetwork(context)?.address
 
 /**
  * The Wi-Fi frequency in MHz (2.4 GHz is 2400-2500, 5 GHz is 4900 and up), or null when unknown. No new permission: Android 12+
@@ -654,18 +794,31 @@ internal data class NetworkAddressCandidate(
     val isEthernet: Boolean,
     val isVpn: Boolean,
     val addresses: List<InetAddress>,
+    val prefixLengths: Map<InetAddress, Int> = emptyMap(),
+    val interfaceName: String? = null,
 )
 
-internal fun phoneIpv4Address(networks: Iterable<NetworkAddressCandidate>): String? {
-    fun addressFor(transport: (NetworkAddressCandidate) -> Boolean): String? = networks.asSequence()
-        .filter { transport(it) && !it.isVpn }
-        .flatMap { it.addresses.asSequence() }
-        .filterIsInstance<Inet4Address>()
-        .firstOrNull { !it.isLoopbackAddress }
-        ?.hostAddress
+internal fun phoneLocalNetwork(networks: Iterable<NetworkAddressCandidate>): com.couchsubs.mobile.remoteplay.LocalIpv4? {
+    fun pick(transport: (NetworkAddressCandidate) -> Boolean): com.couchsubs.mobile.remoteplay.LocalIpv4? = networks.asSequence()
+        .filter { transport(it) && !it.isVpn && (it.interfaceName == null || com.couchsubs.mobile.remoteplay.ConsoleDiscovery.isLanInterfaceName(it.interfaceName)) }
+        .flatMap { candidate ->
+            candidate.addresses.asSequence()
+                .filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress }
+                .mapNotNull { addr ->
+                    val host = addr.hostAddress ?: return@mapNotNull null
+                    if (!com.couchsubs.mobile.remoteplay.ConsoleDiscovery.isPrivate(host)) return@mapNotNull null
+                    val prefix = candidate.prefixLengths[addr]?.takeIf { it in 1..32 } ?: 24
+                    com.couchsubs.mobile.remoteplay.LocalIpv4(host, prefix, candidate.interfaceName)
+                }
+        }
+        .firstOrNull()
 
-    return addressFor { it.isWifi } ?: addressFor { it.isEthernet }
+    return pick { it.isWifi } ?: pick { it.isEthernet }
 }
+
+internal fun phoneIpv4Address(networks: Iterable<NetworkAddressCandidate>): String? =
+    phoneLocalNetwork(networks)?.address
 
 internal fun shareLog(context: Context, file: File) {
     val text = runCatching { file.readText().takeLast(60_000) }.getOrDefault("")

@@ -183,9 +183,9 @@ class AndroidTvInstaller(
         internal fun grantOverlay(adb: AdbConnection, log: InstallLog): Boolean = try {
             var output = adb.run("shell:appops set $PACKAGE_NAME SYSTEM_ALERT_WINDOW allow")
             if (looksFailed(output)) output = adb.run("shell:pm grant $PACKAGE_NAME android.permission.SYSTEM_ALERT_WINDOW")
-            (!looksFailed(output)).also { log.write("Üstte gösterme izni: ${if (it) "verildi" else "verilemedi (${output.trim()})"}") }
+            (!looksFailed(output)).also { log.write("إذن العرض فوق التطبيقات: ${if (it) "تم المنح" else "تعذّر المنح (${output.trim()})"}") }
         } catch (error: IOException) {
-            log.write("Üstte gösterme izni verilemedi: ${error.message}")
+            log.write("تعذّر منح إذن العرض فوق التطبيقات: ${error.message}")
             false
         }
     }
@@ -195,16 +195,16 @@ class AndroidTvInstaller(
      * @param allowReplace TV'deki kopya başka imzalıysa kaldırılıp kurulsun mu (kullanıcı onayıyla).
      */
     fun ensureInstalled(apk: () -> ByteArray, version: String?, allowReplace: Boolean = false): Result {
-        log.write("--- Android TV kurulumu (telefon) başlıyor: TV $host:$port, paket $version${if (pairing != null) ", eşleme portu ${pairing.port}" else ""}")
+        log.write("--- بدء تثبيت أندرويد تي في (من الهاتف): التلفزيون $host:$port، الحزمة $version${if (pairing != null) "، منفذ الربط ${pairing.port}" else ""}")
         try {
             return installCore(apk, version, allowReplace).also {
-                log.write(if (it.installed) "Kurulum tamam." else "TV'de ${it.version} sürümü var; kurulum gerekmedi.")
+                log.write(if (it.installed) "اكتمل التثبيت بنجاح." else "الإصدار ${it.version} مثبّت بالفعل على التلفزيون؛ لا يلزم التثبيت.")
             }
         } catch (error: AndroidInstallException) {
-            log.write("HATA ${error.error}: ${error.detail}")
+            log.write("خطأ ${error.error}: ${error.detail}")
             throw error
         } catch (error: IOException) {
-            log.write("Bağlantı koptu: $error")
+            log.write("انقطع الاتصال: $error")
             throw AndroidInstallException(AndroidInstallError.CONNECTION_LOST, error.message ?: error.javaClass.simpleName)
         }
     }
@@ -245,26 +245,26 @@ class AndroidTvInstaller(
         pairing?.let {
             progress(InstallStep.PAIRING)
             pairer(key, it)
-            log.write("Eşleme tamam (port ${it.port}).")
+            log.write("اكتمل الربط (المنفذ ${it.port}).")
         }
         progress(InstallStep.CONNECTING)
         connector(key) {
-            log.write("TV bu telefonu ilk kez görüyor; onay bekleniyor.")
+            log.write("التلفزيون يرى هذا الهاتف لأول مرة؛ في انتظار الموافقة على شاشة التلفزيون.")
             progress(InstallStep.APPROVE_ON_TV)
         }.use { adb ->
-            log.write("ADB bağlantısı kuruldu (${if (adb.secure) "TLS" else "düz"}, en çok ${adb.maxData} bayt).")
+            log.write("تم اتصال ADB (${if (adb.secure) "TLS" else "عادي"}، الحد الأقصى ${adb.maxData} بايت).")
             progress(InstallStep.READING)
             var dumpsys = adb.run("shell:dumpsys package $PACKAGE_NAME")
             if (canInstallExisting(dumpsys)) {
                 // TV uygulamayı yalnız ana kullanıcıdan kaldırmış, başka profilde duruyor: APK göndermeden geri getirilir (#528).
                 val existing = runCatching { adb.run(INSTALL_EXISTING_COMMAND) }.getOrDefault("")
-                log.write("CouchSubs TV başka bir profilde kurulu; ana kullanıcıya geri getiriliyor: ${existing.trim()}")
+                log.write("تطبيق التلفزيون مثبّت في ملف مستخدم آخر؛ جارٍ استعادته للمستخدم الرئيسي: ${existing.trim()}")
                 if (installExistingSucceeded(existing)) dumpsys = adb.run("shell:dumpsys package $PACKAGE_NAME")
             }
             val installed = installedVersionFromDumpsys(dumpsys)
             val fromPlay = installedFromPlay(dumpsys)
-            if (isLeftover(dumpsys)) log.write("TV'de CouchSubs'ın kaydı kalmış ama uygulama kurulu değil; yeniden kuruluyor.")
-            log.write("TV'deki CouchSubs: ${installed ?: "yok"}${if (fromPlay) " (Google Play'den)" else ""}")
+            if (isLeftover(dumpsys)) log.write("توجد بقايا تسجيل قديمة للتطبيق دون تثبيت فعلي؛ جارٍ إعادة التثبيت.")
+            log.write("الإصدار المثبّت على التلفزيون: ${installed ?: "غير مثبّت"}${if (fromPlay) " (من جوجل بلاي)" else ""}")
             if (installed != null && version != null && !SamsungDiagnostics.isNewer(version, installed)) {
                 grantOverlay(adb, log)
                 launch(adb)
@@ -281,13 +281,13 @@ class AndroidTvInstaller(
             if (needsReplace(output)) {
                 if (!allowReplace) throw AndroidInstallException(AndroidInstallError.REPLACE_NEEDED, output.trim(), fromPlay)
                 progress(InstallStep.UNINSTALLING)
-                log.write("Eski kopya kaldırılıyor (kullanıcı onayladı): ${adb.run("shell:pm uninstall $PACKAGE_NAME").trim()}")
+                log.write("جارٍ إزالة النسخة القديمة بموافقة المستخدم: ${adb.run("shell:pm uninstall $PACKAGE_NAME").trim()}")
                 progress(InstallStep.INSTALLING)
                 output = install(adb, bytes)
             }
             if (!output.contains("Success")) {
                 val error = if (isStorageProblem(output)) AndroidInstallError.NOT_ENOUGH_SPACE else AndroidInstallError.INSTALL_FAILED
-                throw AndroidInstallException(error, output.trim().ifEmpty { "TV yanıt vermedi" })
+                throw AndroidInstallException(error, output.trim().ifEmpty { "لم يستجب التلفزيون" })
             }
             grantOverlay(adb, log)
             val after = installedVersionFromDumpsys(adb.run("shell:dumpsys package $PACKAGE_NAME"))
@@ -303,11 +303,11 @@ class AndroidTvInstaller(
     private fun installFromPlay(adb: AdbConnection, before: String?, fromPlay: Boolean): Result? {
         if (!playListed()) return null
         if (!fromPlay && !hasPlayStore(runCatching { adb.run("shell:pm list packages $PLAY_STORE") }.getOrDefault(""))) {
-            log.write("TV'de Play Store yok; APK ile kuruluyor.")
+            log.write("متجر جوجل بلاي غير متوفر على التلفزيون؛ جارٍ التثبيت عبر الحزمة المباشرة.")
             return null
         }
         val opened = adb.run(OPEN_PLAY_COMMAND)
-        log.write("Play sayfası açılıyor: ${opened.trim()}")
+        log.write("فتح صفحة المتجر على التلفزيون: ${opened.trim()}")
         if (opened.contains("Error", ignoreCase = true)) return null
         progress(InstallStep.OPEN_PLAY)
         val deadline = System.currentTimeMillis() + playWaitMs
@@ -315,13 +315,13 @@ class AndroidTvInstaller(
             Thread.sleep(playPollMs)
             val now = installedVersionFromDumpsys(adb.run("shell:dumpsys package $PACKAGE_NAME"))
             if (now != null && now != before) {
-                log.write("Play'den kuruldu: $now")
+                log.write("تم التثبيت من جوجل بلاي: $now")
                 grantOverlay(adb, log)
                 launch(adb)
                 return Result(now, true)
             }
         }
-        log.write("Play'den ${playWaitMs / 1000} sn içinde kurulmadı; APK ile kuruluyor.")
+        log.write("لم يكتمل التثبيت من جوجل بلاي خلال ${playWaitMs / 1000} ثانية؛ جارٍ التثبيت عبر الحزمة المباشرة.")
         return null
     }
 
@@ -333,11 +333,11 @@ class AndroidTvInstaller(
             if (error is AndroidInstallException) throw error
             "exec: ${error.message}"
         }
-        log.write("cmd package install çıktısı: ${streamed.trim()}")
+        log.write("مخرجات التثبيت (cmd package install): ${streamed.trim()}")
         if (!streamInstallUnsupported(streamed)) return streamed
         adb.push(apk, TEMP_APK)
         val output = adb.run("shell:pm install -r $TEMP_APK")
-        log.write("pm install çıktısı: ${output.trim()}")
+        log.write("مخرجات التثبيت (pm install): ${output.trim()}")
         runCatching { adb.run("shell:rm -f $TEMP_APK") }
         return output
     }
@@ -346,9 +346,9 @@ class AndroidTvInstaller(
     private fun launch(adb: AdbConnection) {
         progress(InstallStep.LAUNCHING)
         try {
-            log.write("Uygulama açılıyor: ${adb.run(startCommand(launchParams)).trim()}")
+            log.write("فتح التطبيق على التلفزيون: ${adb.run(startCommand(launchParams)).trim()}")
         } catch (error: IOException) {
-            log.write("Uygulama açılamadı (kurulum yine tamam): ${error.message}")
+            log.write("تعذّر فتح التطبيق تلقائيًا (اكتمل التثبيت): ${error.message}")
         }
     }
 }

@@ -70,7 +70,7 @@ class AdbPacket(val command: Int, val arg0: Int, val arg1: Int, val payload: Byt
             val length = buffer.int
             buffer.int
             val magic = buffer.int
-            if (magic != command xor -1 || length < 0 || length > MAX_PAYLOAD) throw IOException("ADB paketi bozuk")
+            if (magic != command xor -1 || length < 0 || length > MAX_PAYLOAD) throw IOException("حزمة ADB غير صالحة")
             return AdbPacket(command, arg0, arg1, if (length > 0) readExactly(input, length) else ByteArray(0))
         }
 
@@ -191,7 +191,7 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
                     socket.soTimeout = approvalTimeoutMs
                     onApprovalNeeded()
                 }
-                else -> throw AndroidInstallException(AndroidInstallError.UNREACHABLE, "beklenmeyen paket %08x".format(packet.command))
+                else -> throw AndroidInstallException(AndroidInstallError.UNREACHABLE, "حزمة غير متوقعة %08x".format(packet.command))
             }
         }
     }

@@ -239,6 +239,7 @@ object TvSessionLauncher {
         val pinKey = "$tokenKey.certificate"
         val storedPin = settings.secrets.get(pinKey)
         var certificatePin: String? = null
+        var certRejected = false
         // TV sertifikaları kendinden imzalıdır. İlk TV izninden sonra sertifika parmak izi sabitlenir.
         val trust = object : X509TrustManager {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
@@ -246,7 +247,10 @@ object TvSessionLauncher {
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
                 if (chain.isEmpty()) throw java.security.cert.CertificateException()
                 val pin = MessageDigest.getInstance("SHA-256").digest(chain[0].publicKey.encoded).joinToString("") { "%02x".format(it.toInt() and 255) }
-                if (storedPin != null && storedPin != pin) throw java.security.cert.CertificateException("TV certificate changed")
+                if (storedPin != null && storedPin != pin) {
+                    certRejected = true
+                    throw java.security.cert.CertificateException("TV certificate changed")
+                }
                 certificatePin = pin
             }
         }
@@ -270,7 +274,8 @@ object TvSessionLauncher {
                 // Samsung: kurulu uygulama listesinin yanıtı bekleniyor mu. Yanıt 3 saniyede gelmezse eski yol (DEEP_LINK).
                 val awaitingList = java.util.concurrent.atomic.AtomicBoolean(false)
                 // Uygulamanın bu TV'de kurulu olduğu biliniyorsa listeye bakılmaz, eskisi gibi doğrudan açılır.
-                val known = samsungKnownInstalled(tv, settings.samsungAppSeenHost)
+                val known = samsungKnownInstalled(tv, settings.samsungAppSeenHost) ||
+                    TvMissingPolicy.normalizeHost(tv.host)?.let(settings.knownTvHosts::contains) == true
                 // Bilinen TV'de açma komutundan sonra, yalnız günlük için listeye bir kez bakılıyor mu.
                 val probing = java.util.concurrent.atomic.AtomicBoolean(false)
                 fun samsungLaunch(webSocket: WebSocket, presence: SamsungAppPresence?) {
@@ -330,8 +335,9 @@ object TvSessionLauncher {
                 })
                 try { done.await(60, TimeUnit.SECONDS) } finally { socket.close(1000, null); socket.cancel() }
                 // Açılış başarısız olsa bile TV /pair ile onay isteyebilir; sürekli yeniden başlatma yok.
-                if (registered || sent || storedPin != null) {
-                    onOpenResult(if (registered || sent) null else TvOpenProblem.UNREACHABLE)
+                // Once an LG has a TLS pin, never downgrade its saved client key to plaintext ws://:3000.
+                if (registered || sent || storedPin != null || certRejected) {
+                    onOpenResult(if (sent) null else TvOpenProblem.UNREACHABLE)
                     return
                 }
             }

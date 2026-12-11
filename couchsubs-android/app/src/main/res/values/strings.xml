@@ -19,17 +19,17 @@
     <string name="phase_streaming">قراءة الحوار</string>
     <string name="phase_reconnecting">انقطع الاتصال، جارٍ إعادة الاتصال…</string>
     <string name="reconnect">إعادة الاتصال</string>
-    <string name="phase_in_use">بلايستيشن 5 متصل بجلسة تشغيل عن بُعد أخرى. أغلق الاتصال من الجهاز الآخر.</string>
-    <string name="phase_not_found_host">لم يظهر بلايستيشن 5 على %1$s ولا في الشبكة. تأكد أن الجهاز يعمل (وليس في وضع الراحة)، وأنه على شبكة واي فاي نفسها التي يتصل بها هاتفك، وأن «التشغيل عن بُعد» مفعّل في إعداداته. جارٍ البحث وإعادة المحاولة…</string>
+    <string name="phase_in_use">بلايستيشن 5 متصل بجلسة لعب عن بُعد أخرى. أغلق الاتصال من الجهاز الآخر.</string>
+    <string name="phase_not_found_host">لم يظهر بلايستيشن 5 على %1$s ولا في الشبكة. تأكد أن الجهاز يعمل (وليس في وضع الراحة)، وأنه على شبكة واي فاي نفسها التي يتصل بها هاتفك، وأن «اللعب عن بُعد» مفعّل في إعداداته. جارٍ البحث وإعادة المحاولة…</string>
     <string name="phase_network">انقطع الاتصال بجهاز بلايستيشن 5. جارٍ إعادة المحاولة. إذا تكرر ذلك، صِل الجهاز بالراوتر بكابل.</string>
-    <string name="phase_remote_play_disabled">التشغيل عن بُعد متوقف على بلايستيشن 5 (الرمز %1$s). فعّله من الإعدادات ← النظام ← التشغيل عن بُعد.</string>
-    <string name="phase_rejected_code">رفض بلايستيشن 5 الاتصال (الرمز %1$s). أغلق جلسات التشغيل عن بُعد الأخرى وأعد تشغيل الجهاز ثم حاول مجددًا.</string>
-    <string name="phase_rejected">لم يبدأ بلايستيشن 5 الجلسة. أغلق جلسات التشغيل عن بُعد الأخرى وأعد تشغيل الجهاز وحاول مجددًا.</string>
+    <string name="phase_remote_play_disabled">اللعب عن بُعد متوقف على بلايستيشن 5 (الرمز %1$s). فعّله من الإعدادات ← النظام ← اللعب عن بُعد.</string>
+    <string name="phase_rejected_code">رفض بلايستيشن 5 الاتصال (الرمز %1$s). أغلق جلسات اللعب عن بُعد الأخرى وأعد تشغيل الجهاز ثم حاول مجددًا.</string>
+    <string name="phase_rejected">لم يبدأ بلايستيشن 5 الجلسة. أغلق جلسات اللعب عن بُعد الأخرى وأعد تشغيل الجهاز وحاول مجددًا.</string>
     <string name="phase_registration_invalid">لم يقبل بلايستيشن 5 بيانات الربط. أعد الربط بالحساب الثانوي من الإعدادات.</string>
     <string name="phase_console_closed">أنهى بلايستيشن 5 الاتصال؛ قد يحدث ذلك عند تغيير المستخدم أثناء اللعب. جارٍ إعادة الاتصال…</string>
-    <string name="phase_console_rp_crashed">تعطّل التشغيل عن بُعد على بلايستيشن 5. أوقف الجهاز بالكامل ثم شغّله وأعد الاتصال.</string>
-    <string name="phase_no_picture">تحقق من تشغيل الجهاز وتفعيل التشغيل عن بُعد ثم ابدأ الترجمة مجددًا.</string>
-    <string name="phase_not_found">تأكد أن بلايستيشن 5 يعمل (وليس في وضع الراحة)، وأنه على شبكة واي فاي نفسها التي يتصل بها هاتفك، وأن «التشغيل عن بُعد» مفعّل في إعداداته.</string>
+    <string name="phase_console_rp_crashed">تعطّل اللعب عن بُعد على بلايستيشن 5. أوقف الجهاز بالكامل ثم شغّله وأعد الاتصال.</string>
+    <string name="phase_no_picture">تحقق من تشغيل الجهاز وتفعيل اللعب عن بُعد ثم ابدأ الترجمة مجددًا.</string>
+    <string name="phase_not_found">تأكد أن بلايستيشن 5 يعمل (وليس في وضع الراحة)، وأنه على شبكة واي فاي نفسها التي يتصل بها هاتفك، وأن «اللعب عن بُعد» مفعّل في إعداداته.</string>
     <string name="phase_not_on_wifi">هاتفك غير متصل بشبكة الواي فاي الآن، لذلك لا يصل إلى بلايستيشن 5. أوقف بيانات الجوال، وتأكد من اتصال الواي فاي.</string>
     <string name="phase_asleep">لم يستيقظ بلايستيشن 5 من وضع الراحة.</string>
     <string name="phase_passcode">أدخل رمز دخول الحساب الثانوي في الإعدادات أو عطّله على الجهاز.</string>
@@ -37,7 +37,7 @@
     <string name="phase_refused">تعذّر الاتصال بالجهاز؛ جارٍ البحث وإعادة المحاولة.</string>
 
     <string name="error_not_paired">سجّل الدخول بحساب بلايستيشن واربط الجهاز أولًا.</string>
-    <string name="error_native">تعذّر تحميل مكتبة التشغيل عن بُعد على هذا الهاتف.</string>
+    <string name="error_native">تعذّر تحميل مكتبة اللعب عن بُعد على هذا الهاتف.</string>
     <string name="error_port">تعذّر تشغيل خادم الترجمة؛ المنفذ 8787 قيد الاستخدام.</string>
     <string name="error_translation">الترجمة غير متاحة حاليًا. جارٍ إعادة المحاولة.</string>
     <string name="error_model">تعذّر تنزيل نموذج الترجمة المجاني. أعد المحاولة، وشارك سجل الأخطاء إذا استمرت المشكلة.</string>
@@ -104,8 +104,8 @@
     <string name="psn_problem_crashed">حدّث عارض الويب في النظام أو استخدم المتصفح الخارجي.</string>
     <string name="psn_problem_other">حدث خطأ أثناء تحميل الصفحة.</string>
     <string name="pair_title">ربط جهاز بلايستيشن 5</string>
-    <string name="pair_hide_status">لإخفاء إشعار اتصال التشغيل عن بُعد: فعّل إخفاء حالة الاتصال من إعدادات التشغيل عن بُعد على بلايستيشن 5 للحسابين الأساسي والثانوي.</string>
-    <string name="pair_now_code">على بلايستيشن 5 ادخل بالحساب الذي سجّلت به هنا، ثم: الإعدادات ← النظام ← التشغيل عن بُعد ← ربط جهاز</string>
+    <string name="pair_hide_status">لإخفاء إشعار اتصال اللعب عن بُعد: فعّل إخفاء حالة الاتصال من إعدادات اللعب عن بُعد على بلايستيشن 5 للحسابين الأساسي والثانوي.</string>
+    <string name="pair_now_code">على بلايستيشن 5 ادخل بالحساب الذي سجّلت به هنا، ثم: الإعدادات ← النظام ← اللعب عن بُعد ← ربط جهاز</string>
     <string name="pair_now_wifi">صِل الهاتف بشبكة الواي فاي نفسها التي يتصل بها بلايستيشن 5.</string>
     <string name="pair_now_find">شغّل بلايستيشن 5 على الشبكة نفسها، أو اكتب عنوانه بالأسفل.</string>
     <string name="pair_now_pair">اضغط «ربط».</string>
@@ -263,13 +263,13 @@
     <string name="pair_not_found">إدخال عنوان الجهاز</string>
     <string name="regist_wrong_account">لم يتعرّف الجهاز على حساب بلايستيشن. افتح شاشة الربط بالحساب الثانوي.</string>
     <string name="regist_wrong_code">لم يُقبل الرمز. أدخل الرمز الجديد الظاهر على بلايستيشن 5.</string>
-    <string name="regist_in_use">الجهاز متصل بجلسة تشغيل عن بُعد أخرى.</string>
+    <string name="regist_in_use">الجهاز متصل بجلسة لعب عن بُعد أخرى.</string>
     <string name="regist_version">حدّث نظام بلايستيشن 5 ليتوافق مع هذا الإصدار.</string>
-    <string name="regist_crashed">توقّف التشغيل عن بُعد على بلايستيشن 5. أعد تشغيل الجهاز وحاول مجددًا.</string>
+    <string name="regist_crashed">توقّف اللعب عن بُعد على بلايستيشن 5. أعد تشغيل الجهاز وحاول مجددًا.</string>
     <string name="regist_bad_address">تعذّر الوصول إلى هذا العنوان. تحقق من عنوان بلايستيشن 5.</string>
     <string name="regist_no_answer">لم يستجب الجهاز. تأكد من اتصال الهاتف وبلايستيشن 5 بالشبكة نفسها.</string>
     <string name="regist_no_reply">استلم الجهاز الرمز ولم يستجب. أعد المحاولة.</string>
-    <string name="regist_pairing_closed">افتح الإعدادات ← النظام ← التشغيل عن بُعد ← ربط جهاز على بلايستيشن 5، وأدخل الرمز الجديد. شغّل الجهاز إن كان في وضع الراحة.</string>
+    <string name="regist_pairing_closed">افتح الإعدادات ← النظام ← اللعب عن بُعد ← ربط جهاز على بلايستيشن 5، وأدخل الرمز الجديد. شغّل الجهاز إن كان في وضع الراحة.</string>
     <string name="regist_connect_failed">استجاب بلايستيشن 5 لكن تعذّر فتح اتصال الربط. أوقف أي اتصال افتراضي خاص أو حجب للشبكة، وافتح ربط جهاز مجددًا وأدخل الرمز الجديد.</string>
     <string name="regist_no_free_port">لا توجد منافذ شبكة متاحة على الهاتف. أعد تشغيله ثم استخدم رمز ربط جديدًا.</string>
     <string name="regist_failed">تعذّر الربط.</string>
@@ -464,6 +464,8 @@
     <string name="tvinstall_dev_on">وضع المطوّر مفعّل</string>
     <string name="tvinstall_dev_off">وضع المطوّر متوقف</string>
     <string name="tvinstall_dev_other_ip">عنوان الجهاز المضيف لجهاز آخر: %1$s</string>
+    <string name="tvinstall_dev_reversed_ip">العنوان مكتوب بالعكس (%1$s). الخانات على تلفزيون سامسونج العربي تبدأ من اليمين: %2$s ← %3$s ← %4$s ← %5$s</string>
+    <string name="tvinstall_ip_boxes_order_hint">الخانات على تلفزيون سامسونج العربي تبدأ من اليمين: أدخل %1$s أولًا على اليمين، ثم %2$s، ثم %3$s، ثم %4$s.</string>
     <string name="tvinstall_steps_title">تفعيل وضع المطوّر على التلفزيون</string>
     <string name="tvinstall_step1">1. افتح التطبيقات على التلفزيون.</string>
     <string name="tvinstall_step2">2. اضغط 1 2 3 4 5 بجهاز التحكم لفتح وضع المطوّر. قد يوجد ذلك في إعدادات التطبيقات بالموديلات الحديثة.</string>
@@ -494,12 +496,17 @@
     <string name="tvinstall_signin_loading_hint">إن لم تظهر الصفحة، افتحها في المتصفح من الزر أعلاه.</string>
     <string name="tvinstall_signin_failed">تعذّر فتح تسجيل الدخول</string>
     <string name="tvinstall_signin_failed_hint">أعد المحاولة أو سجّل الدخول في المتصفح ثم عُد إلى التطبيق لإكمال التثبيت.</string>
+    <string name="tvinstall_signin_google_banner">يفضّل تسجيل الدخول ببريد إلكتروني وكلمة مرور لحساب سامسونج. إذا كان حسابك مرتبطًا بجوجل فلن يعمل داخل التطبيق، وقد تظهر صفحة خطأ 404 في المتصفح؛ حينها أنشئ حساب سامسونج أو كلمة مرور بالبريد الإلكتروني ثم سجّل الدخول به هنا.</string>
+    <string name="tvinstall_signin_google_blocked">تسجيل الدخول عبر جوجل غير مدعوم داخل التطبيق وقد يظهر خطأ 404 في المتصفح. جرّب «فتح في المتصفح»، وإذا ظهرت صفحة 404 أنشئ حساب سامسونج ببريد إلكتروني وكلمة مرور ثم سجّل الدخول هنا.</string>
+    <string name="tvinstall_signin_404_notice">أعادت صفحة سامسونج خطأ 404 (يحدث غالبًا عند الدخول بحساب جوجل). أنشئ حساب سامسونج ببريد إلكتروني وكلمة مرور أو عيّن كلمة مرور لحسابك، ثم سجّل الدخول بالبريد وكلمة المرور.</string>
+    <string name="tvinstall_signin_create_account">إنشاء حساب سامسونج بالبريد الإلكتروني</string>
     <string name="webview_out_of_memory">ذاكرة الهاتف غير كافية للمتصفح المدمج. أغلق بعض التطبيقات أو سجّل الدخول في المتصفح الخارجي.</string>
     <string name="tvinstall_maintenance">تعذّر وصول التلفزيون إلى خوادم سامسونج. تحقق من الإنترنت والوقت والتاريخ، وأعد تشغيله وحاول مجددًا.</string>
     <string name="tvinstall_err_unreachable">لم يقبل التلفزيون الهاتف. أدخل %1$s في عنوان الجهاز المضيف وأعد تشغيل التلفزيون بالكامل.</string>
     <string name="tvinstall_err_other_network">التلفزيون (%1$s) والهاتف (%2$s) على شبكتين مختلفتين. صِلهما بالشبكة نفسها، وحدّث عنوان الجهاز المضيف وأعد التشغيل.</string>
     <string name="tvinstall_err_not_restarted">الإعدادات صحيحة (عنوان الجهاز المضيف: %1$s). أعد تشغيل التلفزيون بالكامل حتى يظهر شعار سامسونج، أو افصل الكهرباء 30 ثانية.</string>
     <string name="tvinstall_err_other_ip">عنوان التلفزيون المسجّل %1$s، وعنوان الهاتف %2$s. غيّر عنوان الجهاز المضيف إلى %2$s وأعد تشغيل التلفزيون بالكامل.</string>
+    <string name="tvinstall_err_reversed_ip">عنوان الجهاز المضيف على التلفزيون مكتوب بالعكس (%1$s). الخانات على تلفزيون سامسونج العربي تبدأ من اليمين: أدخل %2$s في الخانة الأولى من اليمين، ثم %3$s، ثم %4$s، ثم %5$s، ثم أعد تشغيل التلفزيون بالكامل.</string>
     <string name="tvinstall_err_dev_off">فعّل وضع المطوّر وأدخل %1$s في عنوان الجهاز المضيف، ثم أعد تشغيل التلفزيون بالكامل.</string>
     <string name="tvinstall_err_too_old">هذا التلفزيون أقدم من الموديلات المدعومة (سامسونج، 2016 وأحدث).</string>
     <string name="tvinstall_err_login">لم يكتمل تسجيل الدخول إلى سامسونج. أعد المحاولة وأكمل الصفحة التي تظهر.</string>
@@ -650,7 +657,7 @@
     <string name="platform_title">جهاز الألعاب لديك</string>
     <string name="platform_body">اختر الجهاز الذي تريد ترجمة حواره. يمكنك تغييره لاحقًا من الإعدادات.</string>
     <string name="platform_ps">بلايستيشن 5</string>
-    <string name="platform_ps_body">عبر التشغيل عن بُعد، بحساب بلايستيشن ثانٍ.</string>
+    <string name="platform_ps_body">عبر اللعب عن بُعد، بحساب بلايستيشن ثانٍ.</string>
     <string name="platform_xbox">إكس بوكس</string>
     <string name="platform_xbox_body">عبر البث المنزلي وبحساب مايكروسوفت الخاص بك. لا يلزم حساب ثانٍ.</string>
     <string name="platform_setting">جهاز الألعاب</string>
@@ -1160,4 +1167,16 @@
     <string name="remote_preview_line_4">الطريق أمامنا خطير جدًا.</string>
     <string name="remote_preview_line_5">انتظر! مَن تكون أنت؟</string>
     <!-- Accurate TV placement + phone remote screen (end) -->
+    <!-- On-device fallback & pack-skip guards (begin) -->
+    <string name="fallback_notice_free_engine">تعمل الترجمة الآن بالمحرك المجاني على الجهاز وجودته أقل بكثير. للحصول على ترجمة دقيقة، بدّل المحرك إلى «خادم SubTV» من الإعدادات.</string>
+    <string name="fallback_notice_temporary">تعذّر الاتصال بخادم الترجمة مؤقتًا؛ تُستخدم الترجمة المحلية على الجهاز لحين عودة الاتصال تلقائيًا.</string>
+    <string name="fallback_notice_byok_key">مفتاح المحرك الشخصي غير صالح أو تجاوز الحد؛ تُستخدم الترجمة المحلية مؤقتًا. يمكنك التبديل إلى «خادم SubTV» من الإعدادات.</string>
+    <string name="fallback_notice_missing_key">لم يُحفظ مفتاح للمحرك المحدد؛ تُستخدم الترجمة المحلية على الجهاز. أضف المفتاح أو اختر «خادم SubTV» من الإعدادات.</string>
+    <string name="fallback_notice_missing_local">لم يُعدّ خادم النموذج المحلي؛ تُستخدم الترجمة المحلية على الجهاز.</string>
+    <string name="pack_skip_game_mismatch">حزمة «%1$s» الجاهزة متوقفة لأن اللعبة المحددة هي «%2$s».</string>
+    <string name="pack_skip_switch_button">التبديل إلى %1$s</string>
+    <string name="settings_key_missing_server_fallback">لم يُحفظ مفتاح شخصي؛ سيستخدم التطبيق «خادم SubTV» تلقائيًا حتى تحفظ مفتاحك.</string>
+    <string name="settings_engine_free_warning">المحرك المجاني يعمل على الجهاز وجودته أقل بكثير من «خادم SubTV». يُنصح باختيار «خادم SubTV».</string>
+    <string name="game_pack_ready_tag">حزمة جاهزة</string>
+    <!-- On-device fallback & pack-skip guards (end) -->
 </resources>

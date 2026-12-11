@@ -219,6 +219,13 @@ object Registration {
     }
 }
 
+/** A local LAN IPv4 address together with its real CIDR prefix length (e.g. 24, 23, 16) and optional interface name. */
+data class LocalIpv4(
+    val address: String,
+    val prefixLength: Int = 24,
+    val interfaceName: String? = null,
+)
+
 /** PS5'i ağda arar ve uyandırır (libchiaki'nin arama protokolü). */
 object ConsoleDiscovery {
     /** [host] verilirse yalnız ona, yoksa telefonun bulunduğu /24 ağın bütün adreslerine sorar (bloklar). */
@@ -275,17 +282,87 @@ object ConsoleDiscovery {
         return (1..254).map { "$prefix.$it" }.filter { it != local }
     }
 
-    /** Özel ağdaki (192.168/10/172.16-31) ilk IPv4 adresi; hücresel ve VPN arayüzleri atlanır. */
-    fun localIPv4(): String? = try {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback && !it.name.startsWith("rmnet") && !it.name.startsWith("tun") }
-            .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
-            .flatMap { it.inetAddresses.toList() }
-            .filterIsInstance<Inet4Address>()
-            .map { it.hostAddress ?: "" }
-            .firstOrNull { isPrivate(it) }
+    /** Interface prefixes that never carry ordinary home Wi-Fi/Ethernet LAN traffic. */
+    private val NON_LAN_PREFIXES = listOf(
+        "rmnet", "r_rmnet", "ccmni", "pdp", "svnet", "wwan", "mbim", "qmi", "clat", "v4-", "epdg", "ims",
+        "tun", "tap", "ppp", "wg", "ipsec", "sit", "gre",
+        "p2p", "swlan", "ap", "softap",
+        "dummy", "docker", "veth", "br-", "virbr",
+    )
+
+    /** True when [name] can belong to a local Wi-Fi or Ethernet interface (excludes cellular, VPN, Wi-Fi Direct, hotspot, dummy). */
+    fun isLanInterfaceName(name: String): Boolean {
+        val lower = name.trim().lowercase()
+        if (lower.isEmpty() || lower == "lo") return false
+        return NON_LAN_PREFIXES.none { lower.startsWith(it) }
+    }
+
+    /** Phone-hotspot interfaces are a fallback only when normal Wi-Fi/Ethernet has no private address. */
+    fun isHotspotInterfaceName(name: String): Boolean {
+        val lower = name.trim().lowercase()
+        return lower.startsWith("ap") || lower.startsWith("swlan") || lower.startsWith("softap")
+    }
+
+    private fun interfacePriority(name: String?): Int {
+        val lower = name?.trim()?.lowercase().orEmpty()
+        return when {
+            lower.startsWith("wlan") -> 0
+            lower.startsWith("eth") || lower.startsWith("en") -> 1
+            else -> 2
+        }
+    }
+
+    /** Picks the best private LAN IPv4 candidate (Wi-Fi first, then Ethernet, ignoring cellular/VPN/non-LAN interfaces). */
+    fun pickLocalNetwork(candidates: Iterable<LocalIpv4>): LocalIpv4? {
+        val private = candidates.filter { isPrivate(it.address) }.toList()
+        val preferred = private.filter { it.interfaceName == null || isLanInterfaceName(it.interfaceName) }
+        val chosen = (preferred.ifEmpty {
+            private.filter { it.interfaceName?.let(::isHotspotInterfaceName) == true }
+        }).sortedBy { interfacePriority(it.interfaceName) }.firstOrNull()
+        return chosen?.let { it.copy(prefixLength = it.prefixLength.takeIf { p -> p in 1..32 } ?: 24) }
+    }
+
+    /** Real local LAN IPv4 + CIDR from Wi-Fi/Ethernet, falling back to a phone-hotspot interface. */
+    fun localNetwork(): LocalIpv4? = try {
+        val candidates = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback && (isLanInterfaceName(it.name) || isHotspotInterfaceName(it.name)) }
+            .flatMap { iface ->
+                iface.interfaceAddresses.orEmpty().mapNotNull { ia ->
+                    val ipv4 = ia.address as? Inet4Address ?: return@mapNotNull null
+                    val host = ipv4.hostAddress ?: return@mapNotNull null
+                    val prefix = ia.networkPrefixLength.toInt().takeIf { it in 1..32 } ?: 24
+                    LocalIpv4(host, prefix, iface.name)
+                }
+            }
+        pickLocalNetwork(candidates)
     } catch (error: Exception) {
         null
+    }
+
+    /** Özel ağdaki (192.168/10/172.16-31) ilk LAN IPv4 adresi; hücresel, VPN ve p2p arayüzleri atlanır. */
+    fun localIPv4(): String? = localNetwork()?.address
+
+    /** Parses a dotted-quad IPv4 address into an unsigned 32-bit value, or null if invalid. */
+    fun ipv4ToLong(address: String?): Long? {
+        if (address.isNullOrBlank()) return null
+        val parts = address.trim().split('.')
+        if (parts.size != 4) return null
+        var result = 0L
+        for (part in parts) {
+            val octet = part.toIntOrNull() ?: return null
+            if (octet !in 0..255) return null
+            result = (result shl 8) or octet.toLong()
+        }
+        return result
+    }
+
+    /** True when [hostA] and [hostB] share the same IPv4 subnet under CIDR /[prefixLength]; null if either address or prefix is invalid. */
+    fun sameSubnet(hostA: String?, hostB: String?, prefixLength: Int = 24): Boolean? {
+        if (prefixLength !in 1..32) return null
+        val a = ipv4ToLong(hostA) ?: return null
+        val b = ipv4ToLong(hostB) ?: return null
+        val mask = (-1L shl (32 - prefixLength)) and 0xFFFFFFFFL
+        return (a and mask) == (b and mask)
     }
 
     fun isPrivate(address: String): Boolean {

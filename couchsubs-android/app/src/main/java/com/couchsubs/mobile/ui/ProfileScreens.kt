@@ -93,6 +93,11 @@ fun ProfileScreen(onBack: () -> Unit, onSettings: () -> Unit, onPairing: () -> U
     var misreadWait by remember { mutableStateOf(settings.misreadWaitMs) }
     var partialWait by remember { mutableStateOf(settings.partialWaitMs) }
     var backgroundPip by remember { mutableStateOf(settings.backgroundPip) }
+    val liveStatus by com.couchsubs.mobile.service.LiveState.status.collectAsState()
+    val showGta6Settings = com.couchsubs.mobile.core.GameSpecificSettings.showGta6Settings(
+        liveGame = liveStatus.game,
+        rememberedGame = settings.currentConsoleKey()?.let { settings.lastGame(it) },
+    )
     LaunchedEffect(Unit) { tvs = withContext(Dispatchers.IO) { runCatching { TvDiscovery.search() }.getOrDefault(emptyList()) } }
     ScreenScaffold(top = { TopBar(stringResource(R.string.profile), onBack = onBack) { SettingsAction(onSettings) } }) {
         TwoColumns(
@@ -120,7 +125,7 @@ fun ProfileScreen(onBack: () -> Unit, onSettings: () -> Unit, onPairing: () -> U
             } },
             { RowItem(stringResource(R.string.notify_packs)) { Switch(notifyPacks, { notifyPacks = it; settings.notifyNewPacks = it }) } },
         ))
-        RowList(listOf(
+        RowList(listOf<@Composable () -> Unit>(
             { RowItem(stringResource(R.string.settings_ask_game), stringResource(R.string.settings_ask_game_short)) {
                 Switch(askGame, { askGame = it; settings.askGame = it })
             } },
@@ -140,12 +145,14 @@ fun ProfileScreen(onBack: () -> Unit, onSettings: () -> Unit, onPairing: () -> U
             { RowItem(stringResource(R.string.settings_fast_reading), stringResource(R.string.settings_fast_reading_short)) {
                 Switch(fastReading, { fastReading = it; settings.fastSubtitleDetection = it })
             } },
+        ) + (if (showGta6Settings) listOf<@Composable () -> Unit>(
             { RowItem(stringResource(R.string.settings_game_phone)) {
                 Switch(gamePhone, { gamePhone = it; settings.autoReadGamePhone = it })
             } },
             { RowItem(stringResource(R.string.settings_subtitle_background), stringResource(R.string.settings_subtitle_background_short)) {
                 Switch(subtitleBackground, { subtitleBackground = it; settings.watchSubtitleBackground = it })
             } },
+        ) else emptyList()) + listOf<@Composable () -> Unit>(
             // Windows, Mac ve iPhone'daki iki bekleme kaydırıcısı: aynı ad ve açıklama, 0–1 sn, 0,1 sn adım.
             { Column {
                 WaitSlider(stringResource(R.string.settings_misread_wait), stringResource(R.string.settings_misread_wait_note), misreadWait) {
@@ -342,6 +349,9 @@ fun SettingsScreen(onBack: () -> Unit, onPacks: () -> Unit, onTarget: () -> Unit
                     if (engine == EngineChoice.SERVER) {
                         Text(stringResource(R.string.settings_engine_server_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
                     }
+                    if (engine == EngineChoice.FREE && serverAvailable && settings.translationLanguage == "ar") {
+                        Text(stringResource(R.string.settings_engine_free_warning), style = Tokens.Type.caption, color = Tokens.Color.danger)
+                    }
                     // Model seçimi üç hizmette de var (Mac ve Windows ile aynı liste ve varsayılanlar); yerel modelde ad yazılır.
                     engine.aiProvider?.takeIf { it != AiProvider.LOCAL }?.let { provider -> androidx.compose.runtime.key(provider) { AiModelChoice(settings, provider) } }
                     if (engine == EngineChoice.LOCAL) LocalAiSection(settings)
@@ -359,6 +369,9 @@ fun SettingsScreen(onBack: () -> Unit, onPacks: () -> Unit, onTarget: () -> Unit
                             // Mac ve Windows'taki kullanım satırı (#625): kayıtlı DeepL anahtarının bu ayki karakter kullanımı.
                             if (engine == EngineChoice.DEEPL) DeepLUsageNote(settings)
                         } else {
+                            if (serverAvailable && settings.translationLanguage == "ar") {
+                                Text(stringResource(R.string.settings_key_missing_server_fallback), style = Tokens.Type.caption, color = Tokens.Color.warning)
+                            }
                             Field(key, { key = it; keyRejected = false; keyNotStored = false }, stringResource(R.string.settings_key), secret = true)
                             SecondaryButton(stringResource(if (checking) R.string.settings_key_checking else R.string.settings_key_save),
                                 enabled = !checking && key.isNotBlank()) {
@@ -920,6 +933,11 @@ private fun TranslationStyleTile(
 @Composable
 private fun TranslationContentTile() {
     val settings = Services.settings
+    val liveStatus by com.couchsubs.mobile.service.LiveState.status.collectAsState()
+    val showGta6Settings = com.couchsubs.mobile.core.GameSpecificSettings.showGta6Settings(
+        liveGame = liveStatus.game,
+        rememberedGame = settings.currentConsoleKey()?.let { settings.lastGame(it) },
+    )
     var playerCharacter by remember { mutableStateOf(settings.playerCharacter) }
     val players = listOf("auto", "jason", "lucia")
     var autoScreenText by remember { mutableStateOf(settings.autoScreenText) }
@@ -930,11 +948,13 @@ private fun TranslationContentTile() {
     var kindOther by remember { mutableStateOf(settings.screenTextOther) }
 
     Tile(Modifier.fillMaxWidth()) {
-        RowItem(stringResource(R.string.settings_player_character))
-        Segmented(listOf(stringResource(R.string.player_character_auto), stringResource(R.string.player_character_jason),
-            stringResource(R.string.player_character_lucia)), players.indexOf(playerCharacter).coerceAtLeast(0)) {
-            playerCharacter = players[it]
-            settings.playerCharacter = playerCharacter
+        if (showGta6Settings) {
+            RowItem(stringResource(R.string.settings_player_character))
+            Segmented(listOf(stringResource(R.string.player_character_auto), stringResource(R.string.player_character_jason),
+                stringResource(R.string.player_character_lucia)), players.indexOf(playerCharacter).coerceAtLeast(0)) {
+                playerCharacter = players[it]
+                settings.playerCharacter = playerCharacter
+            }
         }
         RowItem(stringResource(R.string.settings_auto_screen_text), stringResource(R.string.settings_auto_screen_text_short)) {
             Switch(autoScreenText, { autoScreenText = it; settings.autoScreenText = it })
