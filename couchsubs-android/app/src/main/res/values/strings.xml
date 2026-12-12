@@ -1186,6 +1186,6 @@
     <string name="plan_usd_halfyear">6 شهور</string>
     <string name="plan_usd_yearly">سنوي</string>
     <string name="plan_usd_lifetime">مدى الحياة</string>
-    <string name="subscribe_abroad_note">خارج مصر الاشتراك بالدولار، والدفع بالبطاقة أو PayPal من موقعنا.</string>
+    <string name="subscribe_abroad_note">خارج مصر يكون الاشتراك بالدولار من موقعنا، بالبطاقة أو PayPal. بعد الدفع يظهر لك مفتاح الترخيص، أدخله في الخانة بالأسفل.</string>
     <string name="subscribe_open_site">اشترك من الموقع</string>
 </resources>

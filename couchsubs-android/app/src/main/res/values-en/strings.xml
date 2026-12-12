@@ -1172,6 +1172,6 @@
     <string name="plan_usd_halfyear">6 months</string>
     <string name="plan_usd_yearly">Yearly</string>
     <string name="plan_usd_lifetime">Lifetime</string>
-    <string name="subscribe_abroad_note">Outside Egypt you pay in US dollars, by card or PayPal, on our website.</string>
+    <string name="subscribe_abroad_note">Outside Egypt you pay in US dollars on our website, by card or PayPal. After paying you get a license key: enter it in the box below.</string>
     <string name="subscribe_open_site">Subscribe on the website</string>
 </resources>
