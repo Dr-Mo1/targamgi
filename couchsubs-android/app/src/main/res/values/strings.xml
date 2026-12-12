@@ -1179,4 +1179,13 @@
     <string name="settings_engine_free_warning">المحرك المجاني يعمل على الجهاز وجودته أقل بكثير من «خادم SubTV». يُنصح باختيار «خادم SubTV».</string>
     <string name="game_pack_ready_tag">حزمة جاهزة</string>
     <!-- On-device fallback & pack-skip guards (end) -->
+    <string name="subscribe_plans_usd">الباقات (بالدولار)</string>
+    <string name="subscribe_plan_line_usd">%1$s · %2$s دولار · %3$s</string>
+    <string name="subscribe_plan_line_usd_once">%1$s · %2$s دولار · تُدفع مرة واحدة</string>
+    <string name="plan_usd_monthly">شهري</string>
+    <string name="plan_usd_halfyear">6 شهور</string>
+    <string name="plan_usd_yearly">سنوي</string>
+    <string name="plan_usd_lifetime">مدى الحياة</string>
+    <string name="subscribe_abroad_note">خارج مصر الاشتراك بالدولار، والدفع بالبطاقة أو PayPal من موقعنا.</string>
+    <string name="subscribe_open_site">اشترك من الموقع</string>
 </resources>

@@ -1165,4 +1165,13 @@
     <string name="settings_engine_free_warning">The free engine runs on your device with much lower quality than SubTV Server. SubTV Server is recommended.</string>
     <string name="game_pack_ready_tag">Pack ready</string>
     <!-- On-device fallback & pack-skip guards (end) -->
+    <string name="subscribe_plans_usd">Plans (USD)</string>
+    <string name="subscribe_plan_line_usd">%1$s · $%2$s · %3$s</string>
+    <string name="subscribe_plan_line_usd_once">%1$s · $%2$s · one payment</string>
+    <string name="plan_usd_monthly">Monthly</string>
+    <string name="plan_usd_halfyear">6 months</string>
+    <string name="plan_usd_yearly">Yearly</string>
+    <string name="plan_usd_lifetime">Lifetime</string>
+    <string name="subscribe_abroad_note">Outside Egypt you pay in US dollars, by card or PayPal, on our website.</string>
+    <string name="subscribe_open_site">Subscribe on the website</string>
 </resources>

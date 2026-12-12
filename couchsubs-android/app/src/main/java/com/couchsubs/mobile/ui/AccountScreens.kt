@@ -52,11 +52,14 @@ import com.couchsubs.mobile.account.AccountStatus
 import com.couchsubs.mobile.account.ActivityLog
 import com.couchsubs.mobile.account.AppIntegrity
 import com.couchsubs.mobile.account.DeleteReply
+import com.couchsubs.mobile.account.PriceRegion
+import com.couchsubs.mobile.account.PriceRules
 import com.couchsubs.mobile.account.RedeemProblem
 import com.couchsubs.mobile.account.RedeemReply
 import com.couchsubs.mobile.account.SecureData
 import com.couchsubs.mobile.account.SubTvAccount
 import com.couchsubs.mobile.account.SupportContact
+import com.couchsubs.mobile.account.UsdPlan
 import com.couchsubs.mobile.service.LiveState
 import com.couchsubs.mobile.update.UpdateController
 import kotlinx.coroutines.delay
@@ -335,6 +338,14 @@ private fun DeleteAccountSection() {
     }
 }
 
+/** The site's USD plans (subtv.app, PayPal), shown outside Egypt. Keep in step with PLAN_CONFIG in the "paypal" edge function. */
+private val USD_PLANS = listOf(
+    UsdPlan("monthly", R.string.plan_usd_monthly, 5, 30),
+    UsdPlan("halfyear", R.string.plan_usd_halfyear, 25, 180),
+    UsdPlan("yearly", R.string.plan_usd_yearly, 40, 365),
+    UsdPlan("lifetime", R.string.plan_usd_lifetime, 75, null),
+)
+
 /** Covers the app when the trial or the plan has ended: the plans, how to subscribe, the code box and "try again". */
 @Composable
 fun SubscribeScreen() {
@@ -357,12 +368,34 @@ fun SubscribeScreen() {
     ) {
         Heading(stringResource(R.string.subscribe_title), stringResource(R.string.subscribe_body))
         AnimatedNote(note)
-        val plans = status?.paidPlans.orEmpty()
-        if (plans.isNotEmpty()) Tile(Modifier.fillMaxWidth()) {
-            TileLabel(stringResource(R.string.subscribe_plans))
-            for (plan in plans) {
-                Text(stringResource(R.string.subscribe_plan_line, plan.name, AccountRules.priceText(plan.priceEgp), daysText(plan.durationDays)),
-                    style = Tokens.Type.headline, color = Tokens.Color.text)
+        val region = remember { PriceRules.region(context) }
+        if (region == PriceRegion.ABROAD) {
+            // Outside Egypt: the site's USD plans and a way to pay there, never the EGP list.
+            Tile(Modifier.fillMaxWidth()) {
+                TileLabel(stringResource(R.string.subscribe_plans_usd))
+                for (plan in USD_PLANS) {
+                    val name = stringResource(plan.nameRes)
+                    val line = plan.durationDays?.let { days ->
+                        stringResource(R.string.subscribe_plan_line_usd, name, plan.priceUsd.toString(), daysText(days))
+                    } ?: stringResource(R.string.subscribe_plan_line_usd_once, name, plan.priceUsd.toString())
+                    Text(line, style = Tokens.Type.headline, color = Tokens.Color.text)
+                }
+                Text(stringResource(R.string.subscribe_abroad_note), style = Tokens.Type.body, color = Tokens.Color.secondary)
+                TextButton(onClick = {
+                    val site = Intent(Intent.ACTION_VIEW, Uri.parse(PriceRules.SITE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(site) }
+                }) {
+                    Text(stringResource(R.string.subscribe_open_site), style = Tokens.Type.headline, color = Tokens.Color.text)
+                }
+            }
+        } else {
+            val plans = status?.paidPlans.orEmpty()
+            if (plans.isNotEmpty()) Tile(Modifier.fillMaxWidth()) {
+                TileLabel(stringResource(R.string.subscribe_plans))
+                for (plan in plans) {
+                    Text(stringResource(R.string.subscribe_plan_line, plan.name, AccountRules.priceText(plan.priceEgp), daysText(plan.durationDays)),
+                        style = Tokens.Type.headline, color = Tokens.Color.text)
+                }
             }
         }
         Tile(Modifier.fillMaxWidth()) {
