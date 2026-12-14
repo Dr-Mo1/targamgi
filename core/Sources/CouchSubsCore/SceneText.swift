@@ -43,6 +43,7 @@ public enum SceneText {
     /// Blok sahne yazısıysa atılma nedeni (altyazı günlüğü için), değilse nil.
     public static func reason(_ block: Reading, in area: TextBox, band: SubtitleBand = SubtitleBand()) -> String? {
         guard let first = block.lines.first, SpeakerPrefix.split(first.text) == nil else { return nil }
+        if let garbled = garbled(block.text) { return garbled }
         let placed = block.lines.compactMap { $0.box?.placed(in: area) }
         guard placed.count == block.lines.count, let box = block.box?.placed(in: area) else { return nil }
         let words = wordCount(block.text)
@@ -82,6 +83,18 @@ public enum SceneText {
     /// Konuşma izi: cümle sonu noktalaması, virgül, noktalı virgül ya da tırnak.
     static func looksSpoken(_ text: String) -> Bool {
         SubtitleStabilizer.endsSentence(text) || text.contains(where: { ",;\"“”".contains($0) })
+    }
+
+    /// Çevrilecek yazı olmayan okuma: oyunun Arapça arayüzünün Latin okumada bozuk çıkmış hâli (IPA/İbranice/Arapça harf,
+    /// "PS5 Jw öslc!") ya da yalnız rakam parçası ("Marine SP | 6 18"). Gerçek altyazıda bu harfler olmaz.
+    static func garbled(_ text: String) -> String? {
+        if text.unicodeScalars.contains(where: { (0x0250...0x02AF).contains($0.value) || (0x0590...0x06FF).contains($0.value) })
+            || text.range(of: "\\bPS5\\b", options: .regularExpression) != nil { return "bozuk tanıma (oyun arayüzü)" }
+        func count(_ pattern: String) -> Int {
+            (try? NSRegularExpression(pattern: pattern))?.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)) ?? 0
+        }
+        if count("(?<!\\S)\\d+(?=[\\s.]|$)") >= 2, count("[A-Za-z]{2,}") <= 2 { return "rakam parçası" }
+        return nil
     }
 
     static func wordCount(_ text: String) -> Int {

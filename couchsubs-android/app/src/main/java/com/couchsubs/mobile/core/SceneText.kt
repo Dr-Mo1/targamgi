@@ -42,7 +42,9 @@ object SceneText {
     /** Blok sahne yazısıysa atılma nedeni (altyazı günlüğü için), değilse null. */
     fun reason(block: Reading, area: TextBox, band: SubtitleBand? = null): String? {
         val first = block.lines.firstOrNull() ?: return null
-        if (SpeakerPrefix.split(first.text) != null || block.lines.any { it.box == null }) return null
+        if (SpeakerPrefix.split(first.text) != null) return null
+        garbled(block.text)?.let { return it }
+        if (block.lines.any { it.box == null }) return null
         val box = block.box?.placedIn(area) ?: return null
         val words = wordCount(block.text)
         val middle = (box.top + box.bottom) / 2
@@ -78,6 +80,20 @@ object SceneText {
         val direction = if (shift > 0) 1.0 else -1.0
         return middles.zipWithNext().all { (a, b) -> (b - a) * direction >= -0.15 * median }
     }
+
+    /**
+     * Çevrilecek yazı olmayan okuma: oyunun Arapça arayüzünün Latin okumada bozuk çıkmış hâli (IPA/İbranice/Arapça harf,
+     * "PS5 Jw öslc!") ya da yalnız rakam parçası ("Marine SP | 6 18"). Gerçek altyazıda bu harfler olmaz.
+     */
+    internal fun garbled(text: String): String? {
+        if (text.any { it in '\u0250'..'\u02AF' || it in '\u0590'..'\u06FF' } || PS5.containsMatchIn(text)) return "bozuk tanıma (oyun arayüzü)"
+        if (NUMBER.findAll(text).count() >= 2 && ALPHA_WORD.findAll(text).count() <= 2) return "rakam parçası"
+        return null
+    }
+
+    private val PS5 = Regex("\\bPS5\\b")
+    private val NUMBER = Regex("(?<!\\S)\\d+(?=[\\s.]|$)")
+    private val ALPHA_WORD = Regex("[A-Za-z]{2,}")
 
     internal fun isCentered(box: TextBox) = abs((box.left + box.right) / 2 - 0.5) <= CENTER_TOLERANCE
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace CouchSubs.Core;
 
@@ -47,6 +48,7 @@ public static class SceneText
     public static string? Reason(Reading block, TextBox area, SubtitleBand? band = null)
     {
         if (block.Lines.Count == 0 || SpeakerPrefix.Parse(block.Lines[0].Text) is not null) return null;
+        if (Garbled(block.Text) is { } garbled) return garbled;
         if (block.Lines.Any(line => line.Box is null) || block.Box is not { } whole) return null;
         var box = whole.PlacedIn(area);
         var words = WordCount(block.Text);
@@ -63,6 +65,21 @@ public static class SceneText
             return "karenin ortasında kısa satır";
         return null;
     }
+
+    /// <summary>
+    /// Çevrilecek yazı olmayan okuma: oyunun Arapça arayüzünün Latin okumada bozuk çıkmış hâli (IPA/İbranice/Arapça harf,
+    /// "PS5 Jw öslc!") ya da yalnız rakam parçası ("Marine SP | 6 18"). Gerçek altyazıda bu harfler olmaz.
+    /// </summary>
+    internal static string? Garbled(string text)
+    {
+        if (text.Any(c => c is >= '\u0250' and <= '\u02AF' or >= '\u0590' and <= '\u06FF') || Ps5.IsMatch(text)) return "bozuk tanıma (oyun arayüzü)";
+        if (Number.Matches(text).Count >= 2 && AlphaWord.Matches(text).Count <= 2) return "rakam parçası";
+        return null;
+    }
+
+    private static readonly Regex Ps5 = new(@"\bPS5\b");
+    private static readonly Regex Number = new(@"(?<!\S)\d+(?=[\s.]|$)");
+    private static readonly Regex AlphaWord = new("[A-Za-z]{2,}");
 
     /// <summary>Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır.</summary>
     internal static bool IsTilted(TextLine line)

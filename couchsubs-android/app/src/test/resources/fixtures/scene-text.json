@@ -860,6 +860,86 @@
     }
    ],
    "subtitle": "Follow the plane"
+  },
+  {
+   "name": "oyun arayüzü bozuk okuma (PS5 ...): atılır",
+   "lines": [
+    {
+     "text": "PS5 Jw öslc!",
+     "box": [
+      0.25,
+      0.7,
+      0.75,
+      0.8
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "IPA harfli bozuk okuma: atılır",
+   "lines": [
+    {
+     "text": "bə ɔiɔ jlg Jsi LÀöglg oloubill",
+     "box": [
+      0.25,
+      0.7,
+      0.75,
+      0.8
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "yalnız rakam parçası: atılır",
+   "lines": [
+    {
+     "text": "Marine SP 6 18",
+     "box": [
+      0.25,
+      0.7,
+      0.75,
+      0.8
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "rakamlı gerçek konuşma: kalır",
+   "lines": [
+    {
+     "text": "Meet me at 6 15 tonight, okay?",
+     "box": [
+      0.25,
+      0.7,
+      0.75,
+      0.8
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Meet me at 6 15 tonight, okay?"
+  },
+  {
+   "name": "gerçek kısa konuşma: kalır",
+   "lines": [
+    {
+     "text": "Okay, let's take a few steps back here.",
+     "box": [
+      0.25,
+      0.7,
+      0.75,
+      0.8
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Okay, let's take a few steps back here."
   }
  ]
 }
